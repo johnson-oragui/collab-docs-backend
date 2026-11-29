@@ -196,7 +196,7 @@ export class UserSessionService {
         throw new HttpException({ message: 'Session not found' }, 404);
       }
 
-      // return if alread logged out. repeatedd logout requests are harmless.
+      // return if alread logged out. repeated logout requests are harmless.
       if (session.revokedAt) {
         return;
       }

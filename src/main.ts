@@ -7,6 +7,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AllExceptionsFilter } from './commons/middlewares/http-exception.filter';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { useContainer } from 'class-validator';
+import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
   try {
@@ -35,6 +36,7 @@ async function bootstrap() {
       ],
       exposedHeaders: ['x-request-id', 'X-REFRESH-TOKEN', 'X-REQUEST-ID'],
     });
+    app.use(cookieParser());
     app.setGlobalPrefix('');
     app.enableVersioning();
 

@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, IsNull, MoreThan, Repository } from 'typeorm';
-import { type Response as ExResponse } from 'express';
+import { type Response as ExResponse, Request as ExRequest } from 'express';
 
 import {
   OrganisationMembershipStatusEnum,
@@ -45,9 +45,13 @@ import { LoginLockoutService } from '@/login-lockout/login-lockout.service';
 import { LoginRateLimitService } from '@/login-lockout/login-rate-limit.service';
 import { EmailVerificationService } from '@/email-verification/email-verification.service';
 import { MembershipPermissionEntity } from '@/membership_permissions/membership_permissions.entity';
+import { RedisClientType } from 'redis';
+import { RedisService } from '@/redis/redis.service';
+import { invalidateMemberPermissionCache } from '@/commons/util/invalidatePermissionCacheKey';
 
 @Injectable()
 export class AuthService {
+  redisClient: RedisClientType;
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
@@ -67,7 +71,11 @@ export class AuthService {
 
     private readonly loginRateLimitService: LoginRateLimitService,
     private readonly emailVerificationService: EmailVerificationService,
-  ) {}
+
+    private readonly redisService: RedisService,
+  ) {
+    this.redisClient = this.redisService.getClient();
+  }
 
   async register(
     dto: CreateUserRequestDto,
@@ -556,6 +564,43 @@ export class AuthService {
       console.error('REFRESH ERROR:', error);
       logger.error(error);
       return handleServiceMethodError(error, 'Could not refresh Token');
+    }
+  }
+
+  async logout(request: ExRequest) {
+    try {
+      if (request.authType !== 'ACCESS_TOKEN') {
+        throw new HttpException({ message: 'Cannot logout with API Key' }, 400);
+      }
+      const userId = request.user?.id ?? request.decodedUser?.sub;
+      const organisationId =
+        request?.decodedUser?.organisationId ?? request.organisation?.id;
+      const membership = request.membership;
+
+      const authHeader = request.headers['authorization'];
+      const cookie = request.cookies?.[process.env.AUTH_COOKIE_NAME];
+
+      const token = cookie ?? authHeader?.substring(7);
+
+      const verifiedToken = this.customJwtService.verify(token);
+      const sessionId = verifiedToken.sid;
+
+      await invalidateMemberPermissionCache(
+        this.redisClient,
+        organisationId!,
+        membership?.id,
+        userId!,
+      );
+
+      await this.userSessionService.revokeSession(userId!, sessionId);
+
+      return new ApiResponseDto({
+        message: 'Logout successful.',
+        success: true,
+        data: { logout: 'success' },
+      });
+    } catch (error) {
+      return handleServiceMethodError(error, 'Failed to logout');
     }
   }
 }

@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   HttpCode,
   HttpStatus,
   Post,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -41,6 +43,10 @@ import {
   CreateUserRequestDto,
   RegisterResponseDataDto,
 } from './dto/register.dto';
+import { CustomJwtAuthGuard } from '@/commons/guards/jwt.auth.guard';
+import { PermissionGuard } from '@/commons/guards/permission.guard';
+import { RequireAnyPermission } from '@/commons/decorators/require-permissions.decorator';
+import { PermissionEnum } from '@/permissions/permission.registry';
 
 @ApiTags('Authentication')
 @Controller('api/v1/auth')
@@ -222,5 +228,25 @@ export class AuthController {
     @Body() dto: CreateUserRequestDto,
   ): Promise<ApiResponseDto<RegisterResponseDataDto>> {
     return this.authService.register(dto);
+  }
+
+  @Delete('logout')
+  @UseGuards(CustomJwtAuthGuard, PermissionGuard)
+  @RequireAnyPermission(PermissionEnum.NOTIFICATION.READ) // all users have this permission
+  @ApiOperation({
+    summary: 'Logout a user.',
+  })
+  @HttpCode(200)
+  @ApiBody({ type: CreateUserRequestDto })
+  @ApiCreatedResponse({
+    description: 'Logout successful.',
+    example: {
+      data: { logout: 'success' },
+      message: 'Logout success',
+      success: true,
+    },
+  })
+  async logout(@Req() request: ExRequest) {
+    return await this.authService.logout(request);
   }
 }
