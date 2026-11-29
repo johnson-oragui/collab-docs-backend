@@ -17,6 +17,7 @@ import { GmailSmtpService } from '@/gmail-smtp/gmail-smtp.service';
 import { EmailProcessor } from '@/email/email.processor';
 import { EmailOutboxDispatcherService } from '@/email/email-outbox-dispatcher.service';
 import { registerGraphqlEnums } from '@/commons/grapgql/registered-enums';
+import { NotificationOutboxDispatcherService } from '@/notification/notification-outbox-dispatcher.service';
 
 registerGraphqlEnums();
 
@@ -54,6 +55,16 @@ export async function createE2eApp(
     .useValue({
       dispatchPendingEmails: jest.fn().mockResolvedValue(undefined),
       dispatchBatch: jest.fn().mockResolvedValue(undefined),
+    })
+    .overrideProvider(NotificationOutboxDispatcherService)
+    .useValue({
+      handleDispatchCron: jest.fn().mockResolvedValue(undefined),
+      dispatchPendingOutbox: jest.fn().mockResolvedValue(undefined),
+      claimDueRecords: jest.fn().mockResolvedValue(undefined),
+      processSingleOutboxRecord: jest.fn().mockResolvedValue(undefined),
+      emitDeliveryEvent: jest.fn().mockResolvedValue(undefined),
+      acquireLock: jest.fn().mockResolvedValue(undefined),
+      releaseLock: jest.fn().mockResolvedValue(undefined),
     });
 
   const moduleFixture = await moduleBuilder.compile();
