@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { useContainer } from 'class-validator';
 import express from 'express';
+import cookieParser from 'cookie-parser';
 
 import { AppModule } from '@/app.module';
 import { AllExceptionsFilter } from '@/commons/middlewares/http-exception.filter';
@@ -78,6 +79,8 @@ export async function createE2eApp(
 
   app.setGlobalPrefix('');
   app.enableVersioning();
+
+  app.use(cookieParser());
 
   useContainer(app.select(AppModule), {
     fallbackOnErrors: true,
