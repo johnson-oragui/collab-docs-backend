@@ -45,3 +45,16 @@ export const CreatableNotificationStatusEnum = {
 
 export type TCreatableNotificationStatusEnum =
   (typeof CreatableNotificationStatusEnum)[keyof typeof CreatableNotificationStatusEnum];
+
+export const DocumentActionEnum = {
+  READ: 'READ',
+  COMMENT: 'COMMENT',
+  EDIT: 'EDIT',
+  MANAGE_PERMISSIONS: 'MANAGE_PERMISSIONS',
+  ARCHIVE: 'ARCHIVE',
+  RESTORE: 'RESTORE',
+  DELETE: 'DELETE',
+} as const;
+
+export type TDocumentActionEnum =
+  (typeof DocumentActionEnum)[keyof typeof DocumentActionEnum];
