@@ -39,6 +39,9 @@ import { OrganisationNotificationModule } from './organisation-notification/orga
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { WebsocketGatewayModule } from './websocket-gateway/websocket-gateway.module';
 import { NotificationModule } from './notification/notification.module';
+import { DocumentModule } from './document/document.module';
+import { DocumentCommentModule } from './document-comment/document-comment.module';
+import { DocumentPermissionModule } from './document-permissions/document-permission.module';
 
 registerGraphqlEnums();
 
@@ -75,6 +78,9 @@ registerGraphqlEnums();
     OrganisationNotificationModule,
     WebsocketGatewayModule,
     NotificationModule,
+    DocumentModule,
+    DocumentCommentModule,
+    DocumentPermissionModule,
   ],
   controllers: [AppController],
   providers: [
