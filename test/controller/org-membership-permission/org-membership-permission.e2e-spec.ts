@@ -407,6 +407,7 @@ describe('Membership-Permissions (e2e)', () => {
 
       const payload = {
         [snakeCaseToCamelcase(category)]: { [action]: true },
+documentInvitation: { delete: true },
       };
       const res = await http
         .post(`organisation-memberships/${targetMembershipId}/permissions`)
@@ -415,7 +416,10 @@ describe('Membership-Permissions (e2e)', () => {
           permissions: {
             ...(Object.values(payload).length > 0
               ? payload
-              : { documentInvitation: { delete: true } }),
+              : {
+documentInvitation: { delete: true },
+                  admin: { create: true },
+}),
           },
         });
 
