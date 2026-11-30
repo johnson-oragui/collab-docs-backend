@@ -42,6 +42,9 @@ export class NotificationOutboxEntity extends CustomBaseEntity {
   @Column({ type: 'int', default: 0 })
   declare attempts: number;
 
+  @Column({ name: 'request_id', type: 'uuid', nullable: true })
+  declare requestId: string | null;
+
   @Column({
     name: 'next_attempt_at',
     type: 'timestamptz',

@@ -20,6 +20,7 @@ import { MembershipPermissionEntity } from '@/membership_permissions/membership_
 import { NotificationEntity } from '@/notification/notification.entity';
 import { NotificationRecipientEntity } from '@/notification-recipients/notification-recipients.entity';
 import { NotificationPreferenceEntity } from '@/notification-preference/notification-preference.entity';
+import { DocumentEntity } from '@/document/document.entity';
 
 @Entity('collabdocs_organisation_memberships')
 @Index(['user', 'organisation'], { unique: true }) // Ensures a user can only belong to an org once
@@ -89,4 +90,10 @@ export class OrganisationMembershipEntity extends CustomBaseEntity {
     (membershipPermission) => membershipPermission.membership,
   )
   declare permissions: MembershipPermissionEntity[];
+
+  @OneToMany(
+    () => DocumentEntity,
+    (createdDocuments) => createdDocuments.creatorMembership,
+  )
+  declare createdDocuments: DocumentEntity[];
 }

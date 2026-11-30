@@ -41,6 +41,15 @@ export class OrganisationEntity extends CustomBaseEntity {
   @Column({ nullable: true })
   declare description: string;
 
+  // TODO: Might move this to organisation settings if idecide to go that far
+  @Column({
+    name: 'document_trash_retention_days',
+    type: 'int',
+    default: 10,
+    comment: 'for documents when they are trashed',
+  })
+  declare documentTrashRetentionDays: number;
+
   // Relations
   @OneToMany(
     () => OrganisationMembershipEntity,

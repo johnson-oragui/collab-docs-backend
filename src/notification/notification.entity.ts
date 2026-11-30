@@ -66,6 +66,9 @@ export class NotificationEntity extends CustomBaseEntity {
   })
   declare status: TNotificationStatusEnum;
 
+  @Column({ name: 'request_id', type: 'uuid', nullable: true })
+  declare requestId: string | null;
+
   @Column({
     name: 'draft_expires_at',
     type: 'timestamptz',
