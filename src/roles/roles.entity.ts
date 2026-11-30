@@ -8,6 +8,7 @@ import {
   type TRoleEnum,
   RoleEnum,
 } from '../database/database.enums';
+import { DocumentEntity } from '@/document/document.entity';
 
 @Entity('collabdocs_roles')
 export class RoleEntity extends CustomBaseEntity {
@@ -44,4 +45,7 @@ export class RoleEntity extends CustomBaseEntity {
     (membership) => membership.role,
   )
   declare memberships: OrganisationMembershipEntity[];
+
+  @OneToMany(() => DocumentEntity, (document) => document.role)
+  declare documents: DocumentEntity[];
 }
