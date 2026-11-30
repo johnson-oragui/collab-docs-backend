@@ -404,12 +404,18 @@ describe('Membership-Permissions (e2e)', () => {
       const disallowedPerm = allPerms.find((p) => !assignedNames.has(p.name));
 
       const [category, action] = disallowedPerm!.name.split(':');
+
+      const payload = {
+        [snakeCaseToCamelcase(category)]: { [action]: true },
+      };
       const res = await http
         .post(`organisation-memberships/${targetMembershipId}/permissions`)
         .set('Authorization', `Bearer ${ownerAccessToken}`)
         .send({
           permissions: {
-            [snakeCaseToCamelcase(category)]: { [action]: true },
+            ...(Object.values(payload).length > 0
+              ? payload
+              : { documentInvitation: { delete: true } }),
           },
         });
 
