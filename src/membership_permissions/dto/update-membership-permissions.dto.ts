@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDefined, ValidateNested } from 'class-validator';
+import { IsDefined, IsNotEmpty, ValidateNested } from 'class-validator';
 import { InvitePermissionsDto } from '@/permissions/dto/invitation-permissions.dto';
 
 export class UpdateMembershipPermissionsDto {
@@ -20,6 +20,7 @@ export class UpdateMembershipPermissionsDto {
       },
     },
   })
+  @IsNotEmpty()
   @IsDefined()
   @ValidateNested()
   @Type(() => InvitePermissionsDto)

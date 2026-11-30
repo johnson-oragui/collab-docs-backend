@@ -116,9 +116,18 @@ export class MembershipPermissionsService {
         );
       }
 
+      if (Object.values(dto.permissions).length < 1) {
+        throw new HttpException(
+          { message: 'No permission was provided to be added to membership' },
+          400,
+        );
+      }
+
       const permissionNames = nestedPermissionsToPermissionNames(
         dto.permissions,
       );
+      // console.debug(' dto.permissions: ', JSON.stringify(dto.permissions));
+      // console.debug('permissionNames: ', JSON.stringify(permissionNames));
       if (permissionNames.length === 0) {
         throw new HttpException(
           { message: 'At least one permission must be enabled (true) to add' },
