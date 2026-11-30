@@ -4,6 +4,8 @@ export const PermissionEnum = {
     DELETE: 'document:delete',
     UPDATE: 'document:update',
     READ: 'document:read',
+    ARCHIVE: 'document:archive',
+    RESTORE: 'document:restore',
   },
   DOCUMENT_COMMENT: {
     CREATE: 'document_comment:create',
@@ -119,6 +121,8 @@ export const DEFAULT_ORG_ADMIN_PERMISSION_ENUM = {
     DELETE: 'document:delete',
     UPDATE: 'document:update',
     READ: 'document:read',
+    ARCHIVE: 'document:archive',
+    RESTORE: 'document:restore',
   },
   DOCUMENT_COMMENT: {
     CREATE: 'document_comment:create',
@@ -204,6 +208,8 @@ export const DEFAULT_ORG_SUB_ADMIN_PERMISSION_ENUM = {
     DELETE: 'document:delete',
     UPDATE: 'document:update',
     READ: 'document:read',
+    ARCHIVE: 'document:archive',
+    RESTORE: 'document:restore',
   },
   DOCUMENT_COMMENT: {
     CREATE: 'document_comment:create',
