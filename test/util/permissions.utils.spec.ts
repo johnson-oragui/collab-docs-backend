@@ -111,6 +111,8 @@ describe('PermissionsUtils', () => {
           read: true,
           update: true,
           delete: true,
+          archive: true,
+          restore: true,
         },
         documentComment: {
           create: true,
@@ -241,6 +243,8 @@ describe('PermissionsUtils', () => {
         delete: false,
         update: false,
         read: true,
+        restore: false,
+        archive: false,
       });
 
       expect(result.documentComment).toEqual({
@@ -293,6 +297,8 @@ describe('PermissionsUtils', () => {
         delete: false,
         update: false,
         read: true,
+        restore: false,
+        archive: false,
       });
     });
   });
@@ -305,6 +311,8 @@ describe('PermissionsUtils', () => {
           read: true,
           update: false,
           delete: false,
+          restore: false,
+          archive: false,
         },
         documentComment: {
           create: false,
@@ -327,6 +335,8 @@ describe('PermissionsUtils', () => {
         delete: false,
         update: false,
         read: true,
+        restore: false,
+        archive: false,
       });
 
       expect(expanded.documentComment).toEqual({

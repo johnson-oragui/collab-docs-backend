@@ -20,6 +20,9 @@ export class NotificationRecipientEntity extends CustomBaseEntity {
   @Column({ name: 'membership_id', type: 'uuid' })
   declare membershipId: string;
 
+  @Column({ name: 'request_id', type: 'uuid', nullable: true })
+  declare requestId: string | null;
+
   @ManyToOne(() => OrganisationMembershipEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'membership_id' })
   declare membership: OrganisationMembershipEntity;

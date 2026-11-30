@@ -105,3 +105,21 @@ export const NotificationOutboxEventTypeEnum = {
 } as const;
 export type TNotificationOutboxEventTypeEnum =
   (typeof NotificationOutboxEventTypeEnum)[keyof typeof NotificationOutboxEventTypeEnum];
+
+export const DocumentStatusEnum = {
+  PRIVATE: 'PRIVATE',
+  ACTIVE: 'ACTIVE',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+export type TDocumentStatusEnum =
+  (typeof DocumentStatusEnum)[keyof typeof DocumentStatusEnum];
+
+export const DocumentAccessLevelEnum = {
+  VIEWER: 'VIEWER',
+  COMMENTER: 'COMMENTER',
+  EDITOR: 'EDITOR',
+  MANAGER: 'MANAGER',
+} as const;
+
+export type TDocumentAccessLevelEnum =
+  (typeof DocumentAccessLevelEnum)[keyof typeof DocumentAccessLevelEnum];

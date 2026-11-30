@@ -26,6 +26,8 @@ import { OrganisationAuditEventEnum } from '@/commons/enums';
 import { PasswordService } from '@/password/password.service';
 import { snakeCaseToCamelcase } from '@/commons/util/snakeCaseToCamelcase';
 import { uuidv7 } from 'uuidv7';
+import { PermissionsSeedService } from '@/permissions/permissions-seed.service';
+import { RolesSeedService } from '@/roles/roles.roles-seed.service';
 
 describe('Membership-Permissions (e2e)', () => {
   let app: INestApplication;
@@ -33,6 +35,8 @@ describe('Membership-Permissions (e2e)', () => {
   let dataSource: DataSource;
   let emailVerificationService: EmailVerificationService;
   let passwordService: PasswordService;
+  let permissionsSeedService: PermissionsSeedService;
+  let rolesSeedService: RolesSeedService;
 
   let ownerPayload: ReturnType<typeof createRegistrationPayload>;
   let ownerUserId: string;
@@ -148,6 +152,11 @@ describe('Membership-Permissions (e2e)', () => {
     dataSource = app.get(DataSource);
     emailVerificationService = app.get(EmailVerificationService);
     passwordService = app.get(PasswordService);
+    permissionsSeedService = app.get(PermissionsSeedService);
+    rolesSeedService = app.get(RolesSeedService);
+
+    await permissionsSeedService.seedPermissions();
+    await rolesSeedService.seedRoles();
 
     ownerPayload = createRegistrationPayload('perm-owner');
     const initialToken = randomBytes(32).toString('base64url');
@@ -395,12 +404,22 @@ describe('Membership-Permissions (e2e)', () => {
       const disallowedPerm = allPerms.find((p) => !assignedNames.has(p.name));
 
       const [category, action] = disallowedPerm!.name.split(':');
+
+      const payload = {
+        [snakeCaseToCamelcase(category)]: { [action]: true },
+documentInvitation: { delete: true },
+      };
       const res = await http
         .post(`organisation-memberships/${targetMembershipId}/permissions`)
         .set('Authorization', `Bearer ${ownerAccessToken}`)
         .send({
           permissions: {
-            [snakeCaseToCamelcase(category)]: { [action]: true },
+            ...(Object.values(payload).length > 0
+              ? payload
+              : {
+documentInvitation: { delete: true },
+                  admin: { create: true },
+}),
           },
         });
 

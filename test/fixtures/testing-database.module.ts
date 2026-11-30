@@ -23,6 +23,9 @@ import { NotificationEntity } from '@/notification/notification.entity';
 import { NotificationOutboxEntity } from '@/notification-outbox/notification-outbox.entity';
 import { NotificationPreferenceEntity } from '@/notification-preference/notification-preference.entity';
 import { NotificationRecipientEntity } from '@/notification-recipients/notification-recipients.entity';
+import { DocumentPermissionEntity } from '@/document-permissions/document-permission.entity';
+import { DocumentEntity } from '@/document/document.entity';
+import { DocumentCommentEntity } from '@/document-comment/document-comment.entity';
 
 @Module({
   imports: [
@@ -52,6 +55,9 @@ import { NotificationRecipientEntity } from '@/notification-recipients/notificat
       NotificationOutboxEntity,
       NotificationPreferenceEntity,
       NotificationRecipientEntity,
+      DocumentPermissionEntity,
+      DocumentEntity,
+      DocumentCommentEntity,
     ]),
   ],
   exports: [

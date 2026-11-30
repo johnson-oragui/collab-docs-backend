@@ -1,4 +1,4 @@
-import { Entity, ManyToOne, JoinColumn, Index } from 'typeorm';
+import { Entity, ManyToOne, JoinColumn, Index, Column } from 'typeorm';
 
 import { CustomBaseEntity } from '../database/base.entity';
 import { PermissionEntity } from '../permissions/permissions.entity';
@@ -18,4 +18,7 @@ export class InvitationPermissionEntity extends CustomBaseEntity {
   @ManyToOne(() => PermissionEntity, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'permission_id' })
   declare permission: PermissionEntity;
+
+  @Column({ name: 'request_id', type: 'uuid', nullable: true })
+  declare requestId: string | null;
 }

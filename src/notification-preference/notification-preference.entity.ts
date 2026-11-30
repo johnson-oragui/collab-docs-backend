@@ -22,6 +22,9 @@ export class NotificationPreferenceEntity extends CustomBaseEntity {
   @Column({ name: 'email_enabled', type: 'boolean', default: false })
   declare emailEnabled: boolean;
 
+  @Column({ name: 'request_id', type: 'uuid', nullable: true })
+  declare requestId: string | null;
+
   @Column({
     name: 'digest_frequency',
     type: 'varchar',
