@@ -46,3 +46,9 @@ export interface IDocumentRequestContext {
     membershipId: string,
   ) => Promise<OrganisationMembershipEntity | null>;
 }
+export interface IPurgeExpiredTrashResult {
+  skippedDueToLock: boolean;
+  scannedCount: number;
+  purgedCount: number;
+  skippedCount: number;
+}
