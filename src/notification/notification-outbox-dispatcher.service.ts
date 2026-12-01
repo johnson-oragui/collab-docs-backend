@@ -48,7 +48,7 @@ export class NotificationOutboxDispatcherService {
     name: 'dispatchPendingNotificationOutbox',
   })
   async handleDispatchCron(): Promise<void> {
-    this.logger.debug('Running notification dispatch');
+    // this.logger.debug('Running notification dispatch');
     if (this.isRunning) {
       return;
     }
@@ -103,9 +103,9 @@ export class NotificationOutboxDispatcherService {
           failedCount += 1;
         }
       }
-      this.logger.debug(
-        `Processed dispatchedCount: ${dispatchedCount}. Failed count: ${failedCount}`,
-      );
+      // this.logger.debug(
+      // `Processed dispatchedCount: ${dispatchedCount}. Failed count: ${failedCount}`,
+      // );
 
       return {
         skippedDueToLock: false,
@@ -163,9 +163,9 @@ export class NotificationOutboxDispatcherService {
           claimedIds.push({ id: record.id });
         }
       }
-      this.logger.debug(
-        `Claimed PENDING and FAILED records. ClaimedIds: ${JSON.stringify(claimedIds)}`,
-      );
+      // this.logger.debug(
+      //   `Claimed PENDING and FAILED records. ClaimedIds: ${JSON.stringify(claimedIds)}`,
+      // );
 
       return claimedIds;
     });
@@ -222,7 +222,7 @@ export class NotificationOutboxDispatcherService {
         })
         .where('id = :id', { id: record.id })
         .execute();
-      this.logger.debug(`Processed sigle record: ${record.id}`);
+      // this.logger.debug(`Processed sigle record: ${record.id}`);
 
       return true;
     } catch (error) {
