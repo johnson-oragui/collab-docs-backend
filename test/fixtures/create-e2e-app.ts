@@ -18,6 +18,7 @@ import { EmailProcessor } from '@/email/email.processor';
 import { EmailOutboxDispatcherService } from '@/email/email-outbox-dispatcher.service';
 import { registerGraphqlEnums } from '@/commons/grapgql/registered-enums';
 import { NotificationOutboxDispatcherService } from '@/notification/notification-outbox-dispatcher.service';
+import { DocumentTrashPurgeService } from '@/document/document-trash-purge.service';
 
 registerGraphqlEnums();
 
@@ -63,6 +64,17 @@ export async function createE2eApp(
       claimDueRecords: jest.fn().mockResolvedValue(undefined),
       processSingleOutboxRecord: jest.fn().mockResolvedValue(undefined),
       emitDeliveryEvent: jest.fn().mockResolvedValue(undefined),
+      acquireLock: jest.fn().mockResolvedValue(undefined),
+      releaseLock: jest.fn().mockResolvedValue(undefined),
+    })
+    .overrideProvider(DocumentTrashPurgeService)
+    .useValue({
+      handleExpiredTrashCron: jest.fn().mockResolvedValue(undefined),
+      purgeExpiredTrash: jest.fn().mockResolvedValue(undefined),
+      loadRetentionDaysByOrganisation: jest.fn().mockResolvedValue(undefined),
+      normalizeRetentionDays: jest.fn().mockResolvedValue(undefined),
+      isExpired: jest.fn().mockResolvedValue(undefined),
+      purgeDocumentIfExpired: jest.fn().mockResolvedValue(undefined),
       acquireLock: jest.fn().mockResolvedValue(undefined),
       releaseLock: jest.fn().mockResolvedValue(undefined),
     });
