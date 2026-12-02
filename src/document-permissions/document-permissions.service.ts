@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 
 import {
   DocumentAccessLevelEnum,
@@ -48,6 +48,7 @@ export class DocumentPermissionService {
 
   async grantOrUpdatePermission(
     input: IUpsertDocumentPermissionInput,
+    entityManager?: EntityManager,
   ): Promise<DocumentPermissionEntity> {
     const {
       document,
@@ -59,6 +60,9 @@ export class DocumentPermissionService {
       creatorMembershipActive = true,
     } = input;
     const requestId = asyncStore.getStore()?.requestId;
+    const permissionRepo =
+      entityManager?.getRepository(DocumentPermissionEntity) ??
+      this.permissionRepo;
 
     this.assertDocumentNotDeleted(document);
     this.assertSameOrganisation(document, actorMembership, 'Actor');
@@ -89,7 +93,7 @@ export class DocumentPermissionService {
     const targetMembershipId = targetMembership.id;
 
     // Look up existing row (active or soft-deleted) to honor unique (document_id, organisation_membership_id)
-    const existing = await this.permissionRepo.findOne({
+    const existing = await permissionRepo.findOne({
       where: {
         documentId: document.id,
         organisationMembershipId: targetMembershipId,
@@ -102,10 +106,10 @@ export class DocumentPermissionService {
       existing.grantedByMembershipId = actorMembershipId;
       existing.isDeleted = false;
       existing.deletedAt = null;
-      return this.permissionRepo.save(existing);
+      return permissionRepo.save(existing);
     }
 
-    const created = this.permissionRepo.create({
+    const created = permissionRepo.create({
       documentId: document.id,
       organisationMembershipId: targetMembershipId,
       accessLevel,
@@ -114,11 +118,12 @@ export class DocumentPermissionService {
       requestId,
     });
 
-    return this.permissionRepo.save(created);
+    return permissionRepo.save(created);
   }
 
   async revokePermission(
     input: IRevokeDocumentPermissionInput,
+    entityManager?: EntityManager,
   ): Promise<{ revoked: boolean }> {
     const {
       document,
@@ -128,6 +133,9 @@ export class DocumentPermissionService {
       isOrgAdmin = false,
       creatorMembershipActive = true,
     } = input;
+    const permissionRepo =
+      entityManager?.getRepository(DocumentPermissionEntity) ??
+      this.permissionRepo;
     const requestId = asyncStore.getStore()?.requestId;
 
     this.assertDocumentNotDeleted(document);
@@ -139,14 +147,18 @@ export class DocumentPermissionService {
       );
     }
 
-    await this.assertCanManagePermissions(document, {
-      actorMembership,
-      hasOrgManagePermission,
-      isOrgAdmin,
-      creatorMembershipActive,
-    });
+    await this.assertCanManagePermissions(
+      document,
+      {
+        actorMembership,
+        hasOrgManagePermission,
+        isOrgAdmin,
+        creatorMembershipActive,
+      },
+      entityManager,
+    );
 
-    const existing = await this.permissionRepo.findOne({
+    const existing = await permissionRepo.findOne({
       where: {
         documentId: document.id,
         organisationMembershipId: targetMembershipId,
@@ -161,7 +173,7 @@ export class DocumentPermissionService {
     existing.isDeleted = true;
     existing.deletedAt = new Date();
     existing.requestId = requestId || null;
-    await this.permissionRepo.save(existing);
+    await permissionRepo.save(existing);
 
     return { revoked: true };
   }
@@ -169,7 +181,11 @@ export class DocumentPermissionService {
   private async assertCanManagePermissions(
     document: DocumentEntity,
     ctx: IGrantorContext,
+    entityManager?: EntityManager,
   ): Promise<void> {
+    const permissionRepo =
+      entityManager?.getRepository(DocumentPermissionEntity) ??
+      this.permissionRepo;
     const {
       actorMembership,
       hasOrgManagePermission,
@@ -211,14 +227,14 @@ export class DocumentPermissionService {
       return;
     }
 
-    const actorGrant = await this.permissionRepo.findOne({
+    const actorGrant = await permissionRepo.findOne({
       where: {
         documentId: document.id,
         organisationMembershipId: actorMembershipId,
         isDeleted: false,
       },
     });
-    console.log('actorGrant: ', JSON.stringify(actorGrant));
+    // console.log('actorGrant: ', JSON.stringify(actorGrant));
 
     if (actorGrant?.accessLevel === DocumentAccessLevelEnum.MANAGER) {
       return;
