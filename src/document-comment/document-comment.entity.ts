@@ -20,6 +20,16 @@ export class DocumentCommentEntity extends CustomBaseEntity {
   @JoinColumn({ name: 'document_id' })
   declare document: DocumentEntity;
 
+  @Column({ name: 'deleted_by_membership_id', type: 'uuid', nullable: true })
+  declare deletedByMembershipId: string | null;
+
+  @ManyToOne(() => OrganisationMembershipEntity, {
+    onDelete: 'SET NULL',
+    nullable: true,
+  })
+  @JoinColumn({ name: 'deleted_by_membership_id' })
+  declare deletedByMembership: OrganisationMembershipEntity | null;
+
   @Column({ name: 'author_membership_id', type: 'uuid' })
   declare authorMembershipId: string;
 
@@ -38,4 +48,12 @@ export class DocumentCommentEntity extends CustomBaseEntity {
     utc: true,
   })
   declare editedAt: Date | null;
+
+  @Column({
+    name: 'deleted_at',
+    type: 'timestamptz',
+    nullable: true,
+    default: null,
+  })
+  declare deletedAt: Date | null;
 }
