@@ -5,11 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 
 import { DocumentStatusEnum } from '@/database/database.enums';
 import { OrganisationMembershipEntity } from '@/organisation-memberships/organisation-memberships.entity';
-import { OrganisationEntity } from '@/organisations/organisations.entity';
 import { DocumentEntity } from './document.entity';
 import {
   ILifecycleActorContext,
@@ -30,7 +29,10 @@ export class DocumentLifecycleService {
     private readonly documentRepo: Repository<DocumentEntity>,
   ) {}
 
-  async publishDocument(input: IPublishDocumentInput): Promise<DocumentEntity> {
+  async publishDocument(
+    input: IPublishDocumentInput,
+    entityManager?: EntityManager,
+  ): Promise<DocumentEntity> {
     const {
       document,
       actorMembership,
@@ -72,11 +74,14 @@ export class DocumentLifecycleService {
     }
     document.requestId = asyncStore.getStore()?.requestId ?? null;
 
-    return this.documentRepo.save(document);
+    return (
+      entityManager?.getRepository(DocumentEntity) ?? this.documentRepo
+    ).save(document);
   }
 
   async archiveDocument(
     input: ILifecycleActorContext,
+    entityManager?: EntityManager,
   ): Promise<DocumentEntity> {
     const {
       document,
@@ -110,11 +115,14 @@ export class DocumentLifecycleService {
     document.status = DocumentStatusEnum.ARCHIVED;
     document.requestId = asyncStore.getStore()?.requestId ?? null;
 
-    return this.documentRepo.save(document);
+    return (
+      entityManager?.getRepository(DocumentEntity) ?? this.documentRepo
+    ).save(document);
   }
 
   async restoreFromArchive(
     input: ILifecycleActorContext,
+    entityManager?: EntityManager,
   ): Promise<DocumentEntity> {
     const {
       document,
@@ -156,11 +164,14 @@ export class DocumentLifecycleService {
     document.previousStatus = null;
     document.requestId = asyncStore.getStore()?.requestId ?? null;
 
-    return this.documentRepo.save(document);
+    return (
+      entityManager?.getRepository(DocumentEntity) ?? this.documentRepo
+    ).save(document);
   }
 
   async moveToTrash(
     input: ILifecycleActorContext & { now?: Date },
+    entityManager?: EntityManager,
   ): Promise<DocumentEntity> {
     const {
       document,
@@ -193,11 +204,14 @@ export class DocumentLifecycleService {
     document.isDeleted = true;
     document.deletedAt = now;
 
-    return this.documentRepo.save(document);
+    return (
+      entityManager?.getRepository(DocumentEntity) ?? this.documentRepo
+    ).save(document);
   }
 
   async restoreFromTrash(
     input: IRestoreFromTrashInput,
+    entityManager?: EntityManager,
   ): Promise<DocumentEntity> {
     const {
       document,
@@ -256,7 +270,9 @@ export class DocumentLifecycleService {
     document.isDeleted = false;
     document.deletedAt = null;
 
-    return this.documentRepo.save(document);
+    return (
+      entityManager?.getRepository(DocumentEntity) ?? this.documentRepo
+    ).save(document);
   }
 
   private assertCanMutateDocumentState(
