@@ -5,7 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, Repository } from 'typeorm';
+import {
+  DataSource,
+  EntityManager,
+  FindOptionsWhere,
+  Repository,
+} from 'typeorm';
 
 import { ApiResponseDto } from '@/commons/dtos/api-response.dto';
 import {
@@ -27,7 +32,10 @@ import {
   DocumentResponseDto,
   ListDocumentsQueryDto,
 } from './dto/document.list.dto';
-import { DocumentActionEnum } from '@/commons/enums';
+import {
+  DocumentActionEnum,
+  OrganisationAuditEventEnum,
+} from '@/commons/enums';
 import {
   IPaginationMetaDto,
   PaginationMetaDto,
@@ -42,6 +50,7 @@ import { Request as ExRequest } from 'express';
 import { handleServiceMethodError } from '@/commons/util/errorHandler';
 import { asyncStore } from '@/commons/storage/async-storage';
 import { OrganisationEntity } from '@/organisations/organisations.entity';
+import { OrganisationAuditEntity } from '@/organisation_audit/organisation_audit.entity';
 
 @Injectable()
 export class DocumentService {
@@ -71,16 +80,28 @@ export class DocumentService {
       },
       organisation: request.organisation,
       isOrgAdmin: request.membership.role.name === RoleEnum.ORG_ADMIN,
-      findMembershipById: (membershipId: string) => {
-        return this.membershipRepo.findOne({
+      findMembershipById: (
+        membershipId: string,
+        entityManager?: EntityManager,
+      ) => {
+        return (
+          entityManager?.getRepository(OrganisationMembershipEntity) ??
+          this.membershipRepo
+        ).findOne({
           where: { id: membershipId },
           relations: { organisation: true },
         });
       },
-      creatorMembershipActive: async (docId?: string) => {
+      creatorMembershipActive: async (
+        docId?: string,
+        entityManager?: EntityManager,
+      ) => {
         return (
           (
-            await this.membershipRepo.findOne({
+            await (
+              entityManager?.getRepository(OrganisationMembershipEntity) ??
+              this.membershipRepo
+            ).findOne({
               where: { createdDocuments: { id: documentId ?? docId } },
             })
           )?.status === OrganisationMembershipStatusEnum.ACTIVE
@@ -96,27 +117,45 @@ export class DocumentService {
     try {
       const ctx = this.getDocumentRequestContext(request);
 
-      const creatorMembershipId = ctx.actorMembership.id;
+      const data = await this.dataSource.transaction(async (entityManager) => {
+        const documentRepo = entityManager.getRepository(DocumentEntity);
+        const auditRepo = entityManager.getRepository(OrganisationAuditEntity);
 
-      const entity = this.documentRepo.create({
-        organisationId: ctx.organisationId,
-        creatorMembershipId,
-        title: dto.title.trim(),
-        content: dto.content ?? null,
-        status: DocumentStatusEnum.PRIVATE,
-        previousStatus: null,
-        roleId: dto.roleId ?? null,
-        isDeleted: false,
-        deletedAt: null,
-        requestId: asyncStore.getStore()?.requestId,
+        const creatorMembershipId = ctx.actorMembership.id;
+        const requestId = asyncStore.getStore()?.requestId;
+
+        const entity = documentRepo.create({
+          organisationId: ctx.organisationId,
+          creatorMembershipId,
+          title: dto.title.trim(),
+          content: dto.content ?? null,
+          status: DocumentStatusEnum.PRIVATE,
+          previousStatus: null,
+          roleId: dto.roleId ?? null,
+          isDeleted: false,
+          deletedAt: null,
+          requestId,
+        });
+        const saved = await this.documentRepo.save(entity as DocumentEntity);
+        await auditRepo.save(
+          auditRepo.create({
+            actor: request.user ?? null,
+            eventType: OrganisationAuditEventEnum.DOCUMENT_CREATED,
+            organisation: { id: ctx.organisation?.id },
+            metadata: {
+              action: 'CREATE',
+              requestId,
+              documentId: saved.id,
+            },
+          }),
+        );
+        return saved;
       });
-
-      const saved = await this.documentRepo.save(entity as DocumentEntity);
 
       return new ApiResponseDto({
         success: true,
         message: 'Document created successfully.',
-        data: this.toDocumentResponse(saved),
+        data: this.toDocumentResponse(data),
       });
     } catch (error) {
       return handleServiceMethodError(error, 'Failed to create new Document');
@@ -239,38 +278,58 @@ export class DocumentService {
 
         documentId,
       );
-      const document = await this.loadOrgDocumentOrThrow(
-        documentId,
-        ctx.organisationId!,
-        { includeDeleted: false },
-      );
+      const data = await this.dataSource.transaction(async (entityManager) => {
+        const documentRepo = entityManager.getRepository(DocumentEntity);
+        const auditRepo = entityManager.getRepository(OrganisationAuditEntity);
+        const document = await this.loadOrgDocumentOrThrow(
+          documentId,
+          ctx.organisationId!,
+          { includeDeleted: false },
+          entityManager,
+        );
 
-      await this.accessService.assertAccess({
-        document,
-        actorMembership: ctx.actorMembership,
-        action: DocumentActionEnum.EDIT,
-        hasOrgPermission: true,
-        isOrgAdmin: ctx.isOrgAdmin,
-        creatorMembershipActive: await this.isCreatorActiveIfPrivate(
-          ctx,
+        await this.accessService.assertAccess({
           document,
-        ),
+          actorMembership: ctx.actorMembership,
+          action: DocumentActionEnum.EDIT,
+          hasOrgPermission: true,
+          isOrgAdmin: ctx.isOrgAdmin,
+          creatorMembershipActive: await this.isCreatorActiveIfPrivate(
+            ctx,
+            document,
+            entityManager,
+          ),
+        });
+
+        if (dto.title !== undefined) {
+          document.title = dto.title.trim();
+        }
+        if (dto.content !== undefined) {
+          document.content = dto.content;
+        }
+        const requestId = asyncStore.getStore()?.requestId ?? null;
+        document.requestId = requestId;
+
+        const saved = await documentRepo.save(document);
+        await auditRepo.save(
+          auditRepo.create({
+            actor: request.user ?? null,
+            eventType: OrganisationAuditEventEnum.DOCUMENT_EDITED,
+            organisation: { id: ctx.organisation?.id },
+            metadata: {
+              action: 'EDITED',
+              requestId,
+              documentId: document.id,
+            },
+          }),
+        );
+        return saved;
       });
-
-      if (dto.title !== undefined) {
-        document.title = dto.title.trim();
-      }
-      if (dto.content !== undefined) {
-        document.content = dto.content;
-      }
-      document.requestId = asyncStore.getStore()?.requestId ?? null;
-
-      const saved = await this.documentRepo.save(document);
 
       return new ApiResponseDto({
         success: true,
         message: 'Document updated successfully.',
-        data: this.toDocumentResponse(saved),
+        data: this.toDocumentResponse(data),
       });
     } catch (error) {
       return handleServiceMethodError(error, 'Failed to update Document');
@@ -288,27 +347,48 @@ export class DocumentService {
 
         documentId,
       );
-      const document = await this.loadOrgDocumentOrThrow(
-        documentId,
-        ctx.organisationId!,
-        { includeDeleted: false },
-      );
+      const data = await this.dataSource.transaction(async (entityManager) => {
+        const auditRepo = entityManager.getRepository(OrganisationAuditEntity);
 
-      const updated = await this.lifecycleService.publishDocument({
-        document,
-        actorMembership: ctx.actorMembership,
-        hasOrgPermission: true,
-        creatorMembershipActive: await this.isCreatorActiveIfPrivate(
-          ctx,
-          document,
-        ),
-        roleId: dto.roleId,
+        const document = await this.loadOrgDocumentOrThrow(
+          documentId,
+          ctx.organisationId!,
+          { includeDeleted: false },
+          entityManager,
+        );
+
+        const updated = await this.lifecycleService.publishDocument(
+          {
+            document,
+            actorMembership: ctx.actorMembership,
+            hasOrgPermission: true,
+            creatorMembershipActive: await this.isCreatorActiveIfPrivate(
+              ctx,
+              document,
+              entityManager,
+            ),
+            roleId: dto.roleId,
+          },
+          entityManager,
+        );
+        await auditRepo.save(
+          auditRepo.create({
+            actor: request.user ?? null,
+            eventType: OrganisationAuditEventEnum.DOCUMENT_PUBLISHED,
+            organisation: { id: ctx.organisation?.id },
+            metadata: {
+              action: 'PUBLISH',
+              requestId: asyncStore.getStore()?.requestId,
+            },
+          }),
+        );
+        return updated;
       });
 
       return new ApiResponseDto({
         success: true,
         message: 'Document published to ACTIVE.',
-        data: this.toDocumentResponse(updated),
+        data: this.toDocumentResponse(data),
       });
     } catch (error) {
       return handleServiceMethodError(error, 'Failed to publish Document');
@@ -325,22 +405,49 @@ export class DocumentService {
 
         documentId,
       );
-      const document = await this.loadOrgDocumentOrThrow(
-        documentId,
-        ctx.organisationId!,
-        { includeDeleted: false },
-      );
+      const updated = await this.dataSource.transaction(
+        async (entityManager) => {
+          const auditRepo = entityManager.getRepository(
+            OrganisationAuditEntity,
+          );
 
-      const updated = await this.lifecycleService.archiveDocument({
-        document,
-        actorMembership: ctx.actorMembership,
-        hasOrgPermission: true,
-        isOrgAdmin: ctx.isOrgAdmin,
-        creatorMembershipActive: await this.isCreatorActiveIfPrivate(
-          ctx,
-          document,
-        ),
-      });
+          const requestId = asyncStore.getStore()?.requestId;
+
+          const document = await this.loadOrgDocumentOrThrow(
+            documentId,
+            ctx.organisationId!,
+            { includeDeleted: false },
+            entityManager,
+          );
+
+          const updated = await this.lifecycleService.archiveDocument(
+            {
+              document,
+              actorMembership: ctx.actorMembership,
+              hasOrgPermission: true,
+              isOrgAdmin: ctx.isOrgAdmin,
+              creatorMembershipActive: await this.isCreatorActiveIfPrivate(
+                ctx,
+                document,
+              ),
+            },
+            entityManager,
+          );
+          await auditRepo.save(
+            auditRepo.create({
+              actor: request.user ?? null,
+              eventType: OrganisationAuditEventEnum.DOCUMENT_ARCHIVED,
+              organisation: { id: ctx.organisation?.id },
+              metadata: {
+                action: 'ARCHIVED',
+                requestId,
+                documentId: updated.id,
+              },
+            }),
+          );
+          return updated;
+        },
+      );
 
       return new ApiResponseDto({
         success: true,
@@ -362,21 +469,48 @@ export class DocumentService {
 
         documentId,
       );
-      const document = await this.loadOrgDocumentOrThrow(
-        documentId,
-        ctx.organisationId!,
-        { includeDeleted: false },
+      const updated = await this.dataSource.transaction(
+        async (entityManager) => {
+          const auditRepo = entityManager.getRepository(
+            OrganisationAuditEntity,
+          );
+
+          const requestId = asyncStore.getStore()?.requestId;
+
+          const document = await this.loadOrgDocumentOrThrow(
+            documentId,
+            ctx.organisationId!,
+            { includeDeleted: false },
+            entityManager,
+          );
+          const updated = await this.lifecycleService.restoreFromArchive(
+            {
+              document,
+              actorMembership: ctx.actorMembership,
+              hasOrgPermission: true,
+              isOrgAdmin: ctx.isOrgAdmin,
+              creatorMembershipActive: await this.isCreatorActiveIfPrivate(
+                ctx,
+                document,
+              ),
+            },
+            entityManager,
+          );
+          await auditRepo.save(
+            auditRepo.create({
+              actor: request.user ?? null,
+              eventType: OrganisationAuditEventEnum.DOCUMENT_ARCHIVE_RESTORED,
+              organisation: { id: ctx.organisation?.id },
+              metadata: {
+                action: 'ARCHIVED RESTORED',
+                requestId,
+                documentId: updated.id,
+              },
+            }),
+          );
+          return updated;
+        },
       );
-      const updated = await this.lifecycleService.restoreFromArchive({
-        document,
-        actorMembership: ctx.actorMembership,
-        hasOrgPermission: true,
-        isOrgAdmin: ctx.isOrgAdmin,
-        creatorMembershipActive: await this.isCreatorActiveIfPrivate(
-          ctx,
-          document,
-        ),
-      });
 
       return new ApiResponseDto({
         success: true,
@@ -394,22 +528,49 @@ export class DocumentService {
   ): Promise<ApiResponseDto<DocumentResponseDto>> {
     try {
       const ctx = this.getDocumentRequestContext(request, documentId);
-      const document = await this.loadOrgDocumentOrThrow(
-        documentId,
-        ctx.organisationId!,
-        { includeDeleted: false },
-      );
+      const updated = await this.dataSource.transaction(
+        async (entityManager) => {
+          const auditRepo = entityManager.getRepository(
+            OrganisationAuditEntity,
+          );
 
-      const updated = await this.lifecycleService.moveToTrash({
-        document,
-        actorMembership: ctx.actorMembership,
-        hasOrgPermission: true,
-        isOrgAdmin: ctx.isOrgAdmin,
-        creatorMembershipActive: await this.isCreatorActiveIfPrivate(
-          ctx,
-          document,
-        ),
-      });
+          const requestId = asyncStore.getStore()?.requestId;
+
+          const document = await this.loadOrgDocumentOrThrow(
+            documentId,
+            ctx.organisationId!,
+            { includeDeleted: false },
+            entityManager,
+          );
+
+          const updated = await this.lifecycleService.moveToTrash(
+            {
+              document,
+              actorMembership: ctx.actorMembership,
+              hasOrgPermission: true,
+              isOrgAdmin: ctx.isOrgAdmin,
+              creatorMembershipActive: await this.isCreatorActiveIfPrivate(
+                ctx,
+                document,
+              ),
+            },
+            entityManager,
+          );
+          await auditRepo.save(
+            auditRepo.create({
+              actor: request.user ?? null,
+              eventType: OrganisationAuditEventEnum.DOCUMENT_TRASHED,
+              organisation: { id: ctx.organisation?.id },
+              metadata: {
+                action: 'TRASH DOCUMENT',
+                requestId,
+                documentId: updated.id,
+              },
+            }),
+          );
+          return updated;
+        },
+      );
 
       return new ApiResponseDto({
         success: true,
@@ -425,6 +586,7 @@ export class DocumentService {
     request: ExRequest,
     documentId: string,
   ): Promise<ApiResponseDto<DocumentResponseDto>> {
+    const requestId = asyncStore.getStore()?.requestId;
     try {
       const ctx = this.getDocumentRequestContext(
         request,
@@ -432,33 +594,60 @@ export class DocumentService {
         documentId,
       );
 
-      if (!ctx.organisation) {
-        ctx.organisation = await this.dataSource
-          .getRepository(OrganisationEntity)
-          .findOne({ where: { id: ctx.organisationId } });
-        if (!ctx.organisation)
-          throw new BadRequestException(
-            'Organisation context is required to restore from trash',
+      const updated = await this.dataSource.transaction(
+        async (entityManager) => {
+          const auditRepo = entityManager.getRepository(
+            OrganisationAuditEntity,
           );
-      }
+          const organisationRepo =
+            entityManager.getRepository(OrganisationEntity);
 
-      const document = await this.loadOrgDocumentOrThrow(
-        documentId,
-        ctx.organisationId!,
-        { includeDeleted: true },
+          if (!ctx.organisation) {
+            ctx.organisation = await organisationRepo.findOne({
+              where: { id: ctx.organisationId },
+            });
+            if (!ctx.organisation)
+              throw new BadRequestException(
+                'Organisation context is required to restore from trash',
+              );
+          }
+
+          const document = await this.loadOrgDocumentOrThrow(
+            documentId,
+            ctx.organisationId!,
+            { includeDeleted: true },
+            entityManager,
+          );
+
+          const updated = await this.lifecycleService.restoreFromTrash(
+            {
+              document,
+              actorMembership: ctx.actorMembership,
+              organisation: ctx.organisation,
+              hasOrgPermission: true,
+              isOrgAdmin: ctx.isOrgAdmin,
+              creatorMembershipActive: await this.isCreatorActiveIfPrivate(
+                ctx,
+                document,
+              ),
+            },
+            entityManager,
+          );
+          await auditRepo.save(
+            auditRepo.create({
+              actor: request.user ?? null,
+              eventType: OrganisationAuditEventEnum.DOCUMENT_TRASH_RESTORED,
+              organisation: { id: ctx.organisation?.id },
+              metadata: {
+                action: 'RESTORE FROM TRASH',
+                requestId,
+                documentId: updated.id,
+              },
+            }),
+          );
+          return updated;
+        },
       );
-
-      const updated = await this.lifecycleService.restoreFromTrash({
-        document,
-        actorMembership: ctx.actorMembership,
-        organisation: ctx.organisation,
-        hasOrgPermission: true,
-        isOrgAdmin: ctx.isOrgAdmin,
-        creatorMembershipActive: await this.isCreatorActiveIfPrivate(
-          ctx,
-          document,
-        ),
-      });
 
       return new ApiResponseDto({
         success: true,
@@ -481,34 +670,64 @@ export class DocumentService {
 
         documentId,
       );
-      const document = await this.loadOrgDocumentOrThrow(
-        documentId,
-        ctx.organisationId!,
-        { includeDeleted: false },
-      );
+      const saved = await this.dataSource.transaction(async (entityManager) => {
+        const documentRepo = entityManager.getRepository(DocumentEntity);
+        const auditRepo = entityManager.getRepository(OrganisationAuditEntity);
 
-      if (!ctx.findMembershipById) {
-        throw new BadRequestException(
-          'Membership resolver is required to grant permissions',
+        const requestId = asyncStore.getStore()?.requestId;
+
+        const document = await this.loadOrgDocumentOrThrow(
+          documentId,
+          ctx.organisationId!,
+          { includeDeleted: false },
+          entityManager,
         );
-      }
 
-      const targetMembership = await ctx.findMembershipById(dto.membershipId);
-      if (!targetMembership) {
-        throw new NotFoundException('Target organisation membership not found');
-      }
+        if (!ctx.findMembershipById) {
+          throw new BadRequestException(
+            'Membership resolver is required to grant permissions',
+          );
+        }
 
-      const saved = await this.permissionService.grantOrUpdatePermission({
-        document,
-        actorMembership: ctx.actorMembership,
-        targetMembership,
-        accessLevel: dto.accessLevel,
-        hasOrgManagePermission: true,
-        isOrgAdmin: ctx.isOrgAdmin,
-        creatorMembershipActive: await this.isCreatorActiveIfPrivate(
-          ctx,
-          document,
-        ),
+        const targetMembership = await ctx.findMembershipById(
+          dto.membershipId,
+          entityManager,
+        );
+        if (!targetMembership) {
+          throw new NotFoundException(
+            'Target organisation membership not found',
+          );
+        }
+
+        const saved = await this.permissionService.grantOrUpdatePermission(
+          {
+            document,
+            actorMembership: ctx.actorMembership,
+            targetMembership,
+            accessLevel: dto.accessLevel,
+            hasOrgManagePermission: true,
+            isOrgAdmin: ctx.isOrgAdmin,
+            creatorMembershipActive: await this.isCreatorActiveIfPrivate(
+              ctx,
+              document,
+              entityManager,
+            ),
+          },
+          entityManager,
+        );
+        await auditRepo.save(
+          auditRepo.create({
+            actor: request.user ?? null,
+            eventType: OrganisationAuditEventEnum.DOCUMENT_PERMISSION_GRANTED,
+            organisation: { id: ctx.organisation?.id },
+            metadata: {
+              action: 'GRANT DOCUMENT PERMISSION',
+              requestId,
+              documentId: saved.id,
+            },
+          }),
+        );
+        return saved;
       });
 
       return new ApiResponseDto({
@@ -536,23 +755,51 @@ export class DocumentService {
 
         documentId,
       );
-      const document = await this.loadOrgDocumentOrThrow(
-        documentId,
-        ctx.organisationId!,
-        { includeDeleted: false },
-      );
+      const result = await this.dataSource.transaction(
+        async (entityManager) => {
+          const auditRepo = entityManager.getRepository(
+            OrganisationAuditEntity,
+          );
 
-      const result = await this.permissionService.revokePermission({
-        document,
-        targetMembershipId,
-        actorMembership: ctx.actorMembership,
-        hasOrgManagePermission: true,
-        isOrgAdmin: ctx.isOrgAdmin,
-        creatorMembershipActive: await this.isCreatorActiveIfPrivate(
-          ctx,
-          document,
-        ),
-      });
+          const requestId = asyncStore.getStore()?.requestId;
+
+          const document = await this.loadOrgDocumentOrThrow(
+            documentId,
+            ctx.organisationId!,
+            { includeDeleted: false },
+            entityManager,
+          );
+
+          const result = await this.permissionService.revokePermission(
+            {
+              document,
+              targetMembershipId,
+              actorMembership: ctx.actorMembership,
+              hasOrgManagePermission: true,
+              isOrgAdmin: ctx.isOrgAdmin,
+              creatorMembershipActive: await this.isCreatorActiveIfPrivate(
+                ctx,
+                document,
+                entityManager,
+              ),
+            },
+            entityManager,
+          );
+          await auditRepo.save(
+            auditRepo.create({
+              actor: request.user ?? null,
+              eventType: OrganisationAuditEventEnum.DOCUMENT_PERMISSION_REVOKED,
+              organisation: { id: ctx.organisation?.id },
+              metadata: {
+                action: 'DOCUMENT PERMISSION REVOKED',
+                requestId,
+                documentId: document.id,
+              },
+            }),
+          );
+          return result;
+        },
+      );
 
       return new ApiResponseDto({
         success: true,
@@ -567,18 +814,22 @@ export class DocumentService {
   private async isCreatorActiveIfPrivate(
     ctx: ReturnType<DocumentService['getDocumentRequestContext']>,
     document: DocumentEntity,
+    entityManager?: EntityManager,
   ): Promise<boolean> {
     if (document.status !== DocumentStatusEnum.PRIVATE) {
       return true;
     }
-    return ctx.creatorMembershipActive(document.id);
+    return ctx.creatorMembershipActive(document.id, entityManager);
   }
 
   private async loadOrgDocumentOrThrow(
     documentId: string,
     organisationId: string,
     opts: { includeDeleted: boolean },
+    entityManager?: EntityManager,
   ): Promise<DocumentEntity> {
+    const documentRepo =
+      entityManager?.getRepository(DocumentEntity) ?? this.documentRepo;
     const where: FindOptionsWhere<DocumentEntity> = {
       id: documentId,
       organisationId,
@@ -587,7 +838,7 @@ export class DocumentService {
       where.isDeleted = false;
     }
 
-    const doc = await this.documentRepo.findOne({
+    const doc = await documentRepo.findOne({
       where,
     });
 
