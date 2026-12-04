@@ -35,7 +35,11 @@ export class DocumentAccessService {
 
   async evaluateAccess(
     input: IDocumentAccessInput,
+    entityManager?: EntityManager,
   ): Promise<IDocumentAccessDecision> {
+    const permissionRepo =
+      entityManager?.getRepository(DocumentPermissionEntity) ??
+      this.permissionRepo;
     const {
       document,
       actorMembership,
@@ -125,7 +129,7 @@ export class DocumentAccessService {
 
     // Document-specific permission grant check (does not override role scope)
     const isCreator = document.creatorMembershipId === actorMembershipId;
-    const permission = await this.permissionRepo.findOne({
+    const permission = await permissionRepo.findOne({
       where: {
         documentId: document.id,
         organisationMembershipId: actorMembershipId,
@@ -157,7 +161,10 @@ export class DocumentAccessService {
     };
   }
 
-  async assertAccess(input: IDocumentAccessInput): Promise<void> {
+  async assertAccess(
+    input: IDocumentAccessInput,
+    entityManager?: EntityManager,
+  ): Promise<void> {
     if (
       input.document.isDeleted &&
       input.action !== DocumentActionEnum.RESTORE
@@ -165,7 +172,7 @@ export class DocumentAccessService {
       throw new NotFoundException('Document not found');
     }
 
-    const decision = await this.evaluateAccess(input);
+    const decision = await this.evaluateAccess(input, entityManager);
     if (!decision.allowed) {
       throw new ForbiddenException(decision.reason ?? 'Access denied');
     }
