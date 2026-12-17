@@ -58,8 +58,7 @@ export class PasswordRecoveryService {
 
         throw new HttpException(
           {
-            message:
-              'Too many password reset requests. Please try again later.',
+            message: `Too many password reset requests. Please try again later in ${Math.ceil(rateLimit.retryAfterSeconds / 60)} minute(s).`,
           },
           HttpStatus.TOO_MANY_REQUESTS,
         );
@@ -91,7 +90,8 @@ export class PasswordRecoveryService {
         this.configService.getOrThrow<string>('APP_BASE_URL'),
       );
 
-      resetUrl.searchParams.set('token', rawToken);
+      resetUrl.searchParams.append('token', rawToken);
+      resetUrl.searchParams.append('auth', 'password-reset');
 
       await this.dataSource.transaction(async (manager) => {
         const tokenRepository = manager.getRepository(PasswordResetTokenEntity);

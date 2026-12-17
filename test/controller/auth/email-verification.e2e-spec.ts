@@ -203,13 +203,14 @@ describe('Authentication Account Verification (e2e)', () => {
     expect(getregistrationTokenSpy).toHaveBeenCalledTimes(1);
 
     // Reject used token
-    await http
+    const res = await http
       .post('auth/verify-email')
       .set('X-Forwarded-For', ipAddress)
       .send({
         token: rawToken,
       })
-      .expect(400);
+      .expect(409);
+    expect(res.body.message).toBe('Account already verified.');
 
     await http
       .post('/api/v1/auth/login')
