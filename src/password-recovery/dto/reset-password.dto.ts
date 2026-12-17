@@ -10,6 +10,7 @@ import {
 export class ResetPasswordDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(255)
   @ApiProperty({ example: 'weedwwq.dwqqw.qwdqwd', required: true })
   declare token: string;
 
