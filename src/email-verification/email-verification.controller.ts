@@ -33,4 +33,22 @@ export class EmailVerificationController {
   async verifyEmail(@Body() dto: VerifyEmailDto) {
     return await this.emailVerificationService.verifyEmail(dto.token);
   }
+
+  @Post('verify-email/resend')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Resends token to a user email address',
+    description:
+      'Resends token to a user email address using a valid, unexpired, single-use verification token.',
+  })
+  @ApiBadRequestResponse({
+    description: 'The verification token is invalid or expired.',
+  })
+  @ApiCreatedResponse({
+    example: VerifyEmailResponseDto,
+    type: VerifyEmailResponseDto,
+  })
+  async tokenResend(@Body() dto: VerifyEmailDto) {
+    return await this.emailVerificationService.tokenResend(dto.token);
+  }
 }

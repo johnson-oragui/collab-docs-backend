@@ -11,6 +11,7 @@ import { EmailOutboxService } from '@/email-outbox/email-outbox.service';
 import { EmailTemplateService } from '@/email/email-template.service';
 import { handleServiceMethodError } from '@/commons/util/errorHandler';
 import { VerifyEmailResponseDto } from './dto/verify-email.dto';
+import { ApiResponseDto } from '@/commons/dtos/api-response.dto';
 
 @Injectable()
 export class EmailVerificationService {
@@ -105,11 +106,13 @@ export class EmailVerificationService {
   async verifyEmail(rawToken: string): Promise<VerifyEmailResponseDto> {
     try {
       if (!rawToken?.trim() || rawToken.length > 256) {
+        // console.log(0);
         throw new HttpException(
           { message: 'Invalid or expired verification token.' },
           HttpStatus.BAD_REQUEST,
         );
       }
+      // console.log(1);
 
       const tokenHash = this.hashToken(rawToken);
 
@@ -123,14 +126,36 @@ export class EmailVerificationService {
         relations: { user: true },
       });
 
-      if (
-        !existingToken ||
-        existingToken.usedAt ||
-        existingToken.revokedAt ||
-        existingToken.expiresAt <= new Date()
-      ) {
+      if (existingToken?.user?.emailVerifiedAt) {
+        if (!existingToken?.usedAt || !existingToken?.revokedAt) {
+          await this.tokenRepository
+            .createQueryBuilder()
+            .update(PasswordResetTokenEntity)
+            .set({ usedAt: new Date(), revokedAt: new Date() })
+            .where('user_id = :userId', { userId: existingToken.user.id })
+            .andWhere('purpose = :purpose', {
+              purpose: EmailEventTypeEnum.EMAIL_VERIFICATION,
+            })
+            .execute();
+        }
+
+        throw new HttpException(
+          { message: 'Account already verified.' },
+          HttpStatus.CONFLICT,
+        );
+      }
+
+      if (!existingToken || existingToken.usedAt || existingToken.revokedAt) {
+        // console.log(2, ', ', JSON.stringify(existingToken));
         throw new HttpException(
           { message: 'Invalid or expired verification token.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      if (existingToken && existingToken.expiresAt <= new Date()) {
+        // console.log(3);
+        throw new HttpException(
+          { message: 'Expired verification token.' },
           HttpStatus.BAD_REQUEST,
         );
       }
@@ -146,6 +171,7 @@ export class EmailVerificationService {
         });
 
         if (!user || !user.isActive || user.isDeleted) {
+          // console.log(4);
           throw new HttpException(
             { message: 'Invalid or expired verification token.' },
             HttpStatus.BAD_REQUEST,
@@ -169,6 +195,7 @@ export class EmailVerificationService {
           verificationToken.revokedAt ||
           verificationToken.expiresAt <= transactionTime
         ) {
+          // console.log(5);
           throw new HttpException(
             { message: 'Invalid or expired verification token.' },
             HttpStatus.BAD_REQUEST,
@@ -205,6 +232,65 @@ export class EmailVerificationService {
       return new VerifyEmailResponseDto({});
     } catch (error) {
       return handleServiceMethodError(error, 'Could not verify email address');
+    }
+  }
+
+  async tokenResend(rawToken: string) {
+    try {
+      if (!rawToken?.trim() || rawToken.length > 256) {
+        throw new HttpException(
+          { message: 'Invalid or expired verification token.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      const tokenHash = this.hashToken(rawToken);
+
+      const existingToken = await this.tokenRepository.findOne({
+        where: {
+          tokenHash,
+          purpose: EmailEventTypeEnum.EMAIL_VERIFICATION,
+        },
+        relations: { user: true },
+      });
+
+      if (existingToken?.user?.emailVerifiedAt) {
+        throw new HttpException(
+          { message: 'Account already verified.' },
+          HttpStatus.CONFLICT,
+        );
+      }
+
+      if (!existingToken) {
+        throw new HttpException(
+          { message: 'Invalid verification token.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      if (existingToken.usedAt && existingToken.revokedAt) {
+        throw new HttpException(
+          { message: 'Invalid verification token.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      if (existingToken && existingToken.expiresAt >= new Date()) {
+        throw new HttpException(
+          { message: 'Verification token still valid for use.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      await this.dataSource.transaction(async (manager: EntityManager) => {
+        await this.createVerificationRequest(manager, existingToken.user);
+      });
+
+      return new ApiResponseDto({
+        data: { status: 'Verification token resent' },
+      });
+    } catch (error) {
+      return handleServiceMethodError(
+        error,
+        'Could not resend verification token to email address',
+      );
     }
   }
 
