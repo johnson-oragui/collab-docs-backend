@@ -45,7 +45,7 @@ export class OrganisationEntity extends CustomBaseEntity {
   @Column({
     name: 'document_trash_retention_days',
     type: 'int',
-    default: 10,
+    default: 30,
     comment: 'for documents when they are trashed',
   })
   declare documentTrashRetentionDays: number;
@@ -62,9 +62,15 @@ export class OrganisationEntity extends CustomBaseEntity {
   @JoinColumn({ name: 'owner_id' })
   declare owner: UserEntity;
 
+  @Column({ name: 'owner_id', unique: false, type: 'uuid' })
+  declare ownerId: string;
+
   @OneToOne(() => UserEntity, { nullable: false, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'creator_id' })
   declare creator: UserEntity;
+
+  @Column({ name: 'creator_id', unique: false, type: 'uuid' })
+  declare creatorId: string;
 
   @OneToMany(
     () => OrganisationOwnershipHistoryEntity,
