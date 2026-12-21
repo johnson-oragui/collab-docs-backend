@@ -12,3 +12,5 @@ export interface IJWTSignPayloadRequest {
 }
 
 export type TDecodedUser = JwtPayload & IJWTSignPayloadRequest;
+export type StringValue =
+  `${number}${'s' | 'm' | 'h' | 'd' | 'w' | 'y'}` | `${number}`;
