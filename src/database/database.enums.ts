@@ -69,6 +69,7 @@ export const EmailEventTypeEnum = Object.freeze({
   EMAIL_VERIFICATION: 'EMAIL_VERIFICATION',
   ORGANISATION_INVITATION: 'ORGANISATION_INVITATION',
   INFO: 'INFO',
+  MAGIC_LINK: 'MAGIC_LINK',
 } as const);
 
 export type TEmailEventTypeEnum =
