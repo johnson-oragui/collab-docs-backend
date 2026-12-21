@@ -48,10 +48,19 @@ import { MembershipPermissionEntity } from '@/membership_permissions/membership_
 import { RedisClientType } from 'redis';
 import { RedisService } from '@/redis/redis.service';
 import { invalidateMemberPermissionCache } from '@/commons/util/invalidatePermissionCacheKey';
+import { ConfigService } from '@nestjs/config';
+import { convertToCookieMaxAge } from '@/commons/util/convertToCookieMaxAge';
+import { StringValue } from '@/jwt-service/jwt.interface';
 
 @Injectable()
 export class AuthService {
   redisClient: RedisClientType;
+  authCookieName: string;
+  authRefreshCookieName: string;
+  nodeEnv: string;
+  cookieExpiresIn: string;
+  cookieRefreshExpiresIn: string;
+
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
@@ -73,8 +82,22 @@ export class AuthService {
     private readonly emailVerificationService: EmailVerificationService,
 
     private readonly redisService: RedisService,
+
+    private readonly configService: ConfigService,
   ) {
     this.redisClient = this.redisService.getClient();
+    this.authRefreshCookieName = this.configService.getOrThrow<string>(
+      'AUTH_REFRESH_COOKIE_NAME',
+    );
+    this.authCookieName =
+      this.configService.getOrThrow<string>('AUTH_COOKIE_NAME');
+
+    this.nodeEnv = this.configService.getOrThrow<string>('NODE_ENV');
+    this.cookieExpiresIn = this.configService.get<string>('JWT_EXPIRY', '15m');
+    this.cookieRefreshExpiresIn = this.configService.get<string>(
+      'REFRESH_JWT_EXPIRY',
+      '30d',
+    );
   }
 
   async register(
@@ -419,16 +442,35 @@ export class AuthService {
         jti: uuidv7(),
       });
 
-      response.setHeader('X-REFRESH-TOKEN', session.refreshToken);
+      response.setHeader('X-REFRESH-TOKEN', session.refreshToken); // TODO: remove later
+
+      response.cookie(this.authCookieName, accessToken, {
+        maxAge: convertToCookieMaxAge(this.cookieExpiresIn as StringValue),
+        httpOnly: this.nodeEnv !== 'development',
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
+      response.cookie(this.authRefreshCookieName, session.refreshToken, {
+        maxAge: convertToCookieMaxAge(
+          this.cookieRefreshExpiresIn as StringValue,
+        ),
+        httpOnly: this.nodeEnv !== 'development',
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
 
       return {
         success: true,
         message: 'Login successful.',
         data: {
           requiresOrganisationSelection: false,
-          accessToken,
-          tokenType: 'Bearer',
-          expiresAt: session.expiresAt,
+          accessToken, // TODO: remove later
+          tokenType: 'Bearer', // TODO: remove later
+          expiresAt: session.expiresAt, // TODO: remove later
           user: {
             id: user.id,
             email: user.email,
