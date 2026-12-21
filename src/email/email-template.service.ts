@@ -335,4 +335,61 @@ export class EmailTemplateService {
       throw error;
     }
   }
+
+  createMagicLinkTemplate(options: IEmailTemplateOptions): IEmailPayload {
+    const greeting = this.getGreeting(options.recipientName);
+
+    const html = this.getLayout(`
+      <p>${greeting}</p>
+
+      <p>
+        Welcome to ${this.productName}!
+      </p>
+
+      <p>
+        Please use the token to login intoyour account.
+      </p>
+
+      ${this.getActionButton(options.actionUrl, 'Continue')}
+
+      <p>
+        This link expires in
+        <strong>${this.escapeHtml(options.expiresIn)}</strong>.
+      </p>
+
+      <p>
+        If you did not request to signin to ${this.productName} account,
+        you can safely ignore this email.
+      </p>
+
+      <p>
+        If the button does not work, copy and paste this link
+        into your browser:
+      </p>
+
+      <p style="word-break: break-all;">
+        ${this.escapeHtml(options.actionUrl)}
+      </p>
+    `);
+
+    const text = [
+      greeting,
+      '',
+      `Welcome to ${this.productName}!`,
+      '',
+      'Please continue to login using this link:',
+      options.actionUrl,
+      '',
+      `This link expires in ${options.expiresIn}.`,
+      '',
+      `If you did not request to signin to ${this.productName} account, you can safely ignore this email.`,
+    ].join('\n');
+
+    return {
+      to: options.recipientEmail,
+      subject: 'Magic Link Login',
+      html,
+      text,
+    };
+  }
 }
