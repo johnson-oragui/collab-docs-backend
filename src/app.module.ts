@@ -42,6 +42,7 @@ import { NotificationModule } from './notification/notification.module';
 import { DocumentModule } from './document/document.module';
 import { DocumentCommentModule } from './document-comment/document-comment.module';
 import { DocumentPermissionModule } from './document-permissions/document-permission.module';
+import { MagicLinkModule } from './magic-link/magic-link.module';
 
 registerGraphqlEnums();
 
@@ -81,6 +82,7 @@ registerGraphqlEnums();
     DocumentModule,
     DocumentCommentModule,
     DocumentPermissionModule,
+    MagicLinkModule,
   ],
   controllers: [AppController],
   providers: [
