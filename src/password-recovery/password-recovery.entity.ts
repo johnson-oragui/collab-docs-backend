@@ -3,18 +3,28 @@ import {
   EmailEventTypeEnum,
   type TEmailEventTypeEnum,
 } from '@/database/database.enums';
+import { MagicLinkSessionEntity } from '@/magic-link/magic-link.entity';
 import { UserEntity } from '@/user/user.entity';
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+} from 'typeorm';
 
 @Entity('collabdocs_password_reset_tokens')
 @Index('uq_password_reset_tokens_token_hash', ['tokenHash'], {
   unique: true,
 })
 @Index('idx_password_reset_tokens_user_id', ['user'])
-@Index(
-  'idx_password_reset_tokens_user_status',
-  ['user', 'purpose', 'usedAt', 'revokedAt'],
-)
+@Index('idx_password_reset_tokens_user_status', [
+  'user',
+  'purpose',
+  'usedAt',
+  'revokedAt',
+])
 @Index('idx_password_reset_tokens_expires_at', ['expiresAt'])
 export class PasswordResetTokenEntity extends CustomBaseEntity {
   @ManyToOne(() => UserEntity, {
@@ -23,6 +33,13 @@ export class PasswordResetTokenEntity extends CustomBaseEntity {
   })
   @JoinColumn({ name: 'user_id' })
   declare user: UserEntity;
+
+  @Column({
+    name: 'user_id',
+    type: 'uuid',
+    nullable: false,
+  })
+  declare userId: string;
 
   @Column({
     name: 'token_hash',
@@ -65,4 +82,11 @@ export class PasswordResetTokenEntity extends CustomBaseEntity {
     length: 45,
   })
   declare requestedFromIp: string | null;
+
+  @OneToMany(
+    () => MagicLinkSessionEntity,
+    (magicLinkSession) => magicLinkSession.token,
+    { cascade: true },
+  )
+  magicLinkSession!: MagicLinkSessionEntity;
 }
