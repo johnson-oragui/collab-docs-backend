@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from 'class-validator';
 
 export class VerifyEmailDto {
   @ApiProperty({
@@ -10,6 +16,15 @@ export class VerifyEmailDto {
   @IsNotEmpty()
   @MaxLength(256)
   declare token: string;
+
+  @ApiProperty({
+    description: 'Single-use email verification token',
+    example: 'a-secure-verification-token',
+    required: false,
+  })
+  @IsOptional()
+  @IsUUID('7')
+  organisationId?: string;
 }
 
 export class VerifyEmailResponseDto {
