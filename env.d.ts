@@ -37,5 +37,9 @@ declare namespace NodeJS {
     EMAIL_ENCRYPTION_KEY: string;
 
     ACCOUNT_VERIFICATION_TOKEN_EXPIRY_DAYS: string;
+
+    MAGIC_LINK_EXPIRY_MINUTES: number;
+
+    MAGIC_LINK_COOKIE_NAME: string;
   }
 }

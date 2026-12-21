@@ -104,7 +104,8 @@ export class CustomJwtAuthGuard implements CanActivate {
       !payload.id ||
       payload.sub !== payload.id ||
       !payload.sid ||
-      !payload.jti
+      !payload.jti ||
+      payload.type !== 'access'
     ) {
       throw new UnauthorizedException('Invalid access token payload');
     }
