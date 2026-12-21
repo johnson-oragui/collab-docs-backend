@@ -37,7 +37,11 @@ export class CustomJwtService {
       subject: payload.id,
     };
 
-    const token = jwt.sign(payload, this.secret, options);
+    const token = jwt.sign(
+      { ...payload, type: 'access' },
+      this.secret,
+      options,
+    );
 
     return token;
   }
