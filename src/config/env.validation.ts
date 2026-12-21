@@ -82,6 +82,12 @@ class EnvironmentVariables {
 
   @IsString()
   declare ACCOUNT_VERIFICATION_TOKEN_EXPIRY_DAYS: string;
+
+  @IsString()
+  declare MAGIC_LINK_EXPIRY_MINUTES: string;
+
+  @IsString()
+  declare MAGIC_LINK_COOKIE_NAME: string;
 }
 
 export function validateEnvConfig(
