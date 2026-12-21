@@ -26,6 +26,7 @@ import { NotificationRecipientEntity } from '@/notification-recipients/notificat
 import { DocumentPermissionEntity } from '@/document-permissions/document-permission.entity';
 import { DocumentEntity } from '@/document/document.entity';
 import { DocumentCommentEntity } from '@/document-comment/document-comment.entity';
+import { MagicLinkSessionEntity } from '@/magic-link/magic-link.entity';
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { DocumentCommentEntity } from '@/document-comment/document-comment.entit
       DocumentPermissionEntity,
       DocumentEntity,
       DocumentCommentEntity,
+      MagicLinkSessionEntity,
     ]),
   ],
   exports: [
