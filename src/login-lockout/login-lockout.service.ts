@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
 
 import { RedisService } from '@/redis/redis.service';
-import { LOGIN_LOCKOUT } from './login-lockout.constants';
+import { LOGIN_LOCKOUT, MAGIC_LINK_LOCKOUT } from './login-lockout.constants';
 import {
   ILoginFailureResult,
   ILoginLockoutStatus,
@@ -12,15 +12,26 @@ import {
 export class LoginLockoutService {
   constructor(private readonly redisService: RedisService) {}
 
-  private getIdentifierHash(email: string): string {
+  private getIdentifierHash(value: string): string {
     return createHash('sha256')
-      .update(email.trim().toLowerCase())
+      .update(value.trim().toLowerCase())
       .digest('hex');
   }
 
-  private getKeys(email: string, ipAddress: string) {
+  private getKeys(email: string, ipAddress: string, isMagicLink: boolean) {
     const emailHash = this.getIdentifierHash(email);
     const ipHash = this.getIdentifierHash(ipAddress);
+
+    if (isMagicLink) {
+      const prefix = `${MAGIC_LINK_LOCKOUT.KEY_PREFIX}:ip-account`;
+      const identifier = `${ipHash}:${emailHash}`;
+
+      return {
+        failures: `${prefix}:failures:${identifier}`,
+        lockout: `${prefix}:lockout:${identifier}`,
+        level: `${prefix}:lockout-level:${identifier}`,
+      };
+    }
 
     const prefix = `${LOGIN_LOCKOUT.KEY_PREFIX}:ip-account`;
     const identifier = `${ipHash}:${emailHash}`;
@@ -35,8 +46,9 @@ export class LoginLockoutService {
   async getLockoutStatus(
     email: string,
     ipAddress: string,
+    isMagicLink: boolean = false,
   ): Promise<ILoginLockoutStatus> {
-    const { lockout } = this.getKeys(email, ipAddress);
+    const { lockout } = this.getKeys(email, ipAddress, isMagicLink);
     const client = this.redisService.getClient();
 
     const remainingMilliseconds = await client.pTTL(lockout);
@@ -51,8 +63,9 @@ export class LoginLockoutService {
   async recordFailedAttempt(
     email: string,
     ipAddress: string,
+    isMagicLink: boolean = false,
   ): Promise<ILoginFailureResult> {
-    const keys = this.getKeys(email, ipAddress);
+    const keys = this.getKeys(email, ipAddress, isMagicLink);
     const client = this.redisService.getClient();
 
     const script = `
@@ -93,16 +106,30 @@ export class LoginLockoutService {
       return {0, 1, nextLevel, lockoutDuration}
     `;
 
-    const durations = LOGIN_LOCKOUT.LOCKOUT_DURATIONS_MINUTES.map(
+    let durations = LOGIN_LOCKOUT.LOCKOUT_DURATIONS_MINUTES.map(
       (minutes) => minutes * 60,
     );
+    if (isMagicLink) {
+      durations = MAGIC_LINK_LOCKOUT.LOCKOUT_DURATIONS_MINUTES.map(
+        (minutes) => minutes * 60,
+      );
+    }
 
     const result = (await client.eval(script, {
       keys: [keys.failures, keys.lockout, keys.level],
       arguments: [
-        String(LOGIN_LOCKOUT.MAX_FAILED_ATTEMPTS),
-        String(LOGIN_LOCKOUT.FAILURE_WINDOW_SECONDS),
-        String(LOGIN_LOCKOUT.LOCKOUT_LEVEL_TTL_SECONDS),
+        String(
+          (isMagicLink ? MAGIC_LINK_LOCKOUT : LOGIN_LOCKOUT)
+            .MAX_FAILED_ATTEMPTS,
+        ),
+        String(
+          (isMagicLink ? MAGIC_LINK_LOCKOUT : LOGIN_LOCKOUT)
+            .FAILURE_WINDOW_SECONDS,
+        ),
+        String(
+          (isMagicLink ? MAGIC_LINK_LOCKOUT : LOGIN_LOCKOUT)
+            .LOCKOUT_LEVEL_TTL_SECONDS,
+        ),
         String(durations.length),
         ...durations.map(String),
       ],
@@ -116,8 +143,12 @@ export class LoginLockoutService {
     };
   }
 
-  async resetLockout(email: string, ipAddress: string): Promise<void> {
-    const keys = this.getKeys(email, ipAddress);
+  async resetLockout(
+    email: string,
+    ipAddress: string,
+    isMagicLink: boolean = false,
+  ): Promise<void> {
+    const keys = this.getKeys(email, ipAddress, isMagicLink);
     const client = this.redisService.getClient();
 
     await client.del([keys.failures, keys.lockout, keys.level]);
