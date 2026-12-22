@@ -59,7 +59,13 @@ async function bootstrap() {
 
     app.enableShutdownHooks();
 
-    const config = new DocumentBuilder()
+    const accessCookieName =
+      configService.getOrThrow<string>('AUTH_COOKIE_NAME');
+    const refreshCookieName = configService.get<string>(
+      'AUTH_REFRESH_COOKIE_NAME',
+    );
+
+    const builder = new DocumentBuilder()
       .setTitle('CollabDocs API')
       .setDescription('The Backend API for Collaborative Documentation')
       .setVersion('1.0')
@@ -71,6 +77,30 @@ async function bootstrap() {
         },
         'bearer',
       )
+      .addCookieAuth(
+        accessCookieName,
+        {
+          type: 'apiKey',
+          in: 'cookie',
+          name: accessCookieName,
+          description:
+            'HttpOnly access token cookie set by /v1/auth/login or /v1/auth/refresh or /v1/auth/magic-link',
+        },
+        'cookie',
+      );
+    if (refreshCookieName) {
+      builder.addCookieAuth(
+        refreshCookieName,
+        {
+          type: 'apiKey',
+          in: 'cookie',
+          name: refreshCookieName,
+          description: 'HttpOnly refresh token cookie used by /v1/auth/refresh',
+        },
+        'refreshCookie',
+      );
+    }
+    const config = builder
       // .addGlobalParameters({
       //   name: 'x-request-id',
       //   in: 'header',
@@ -81,9 +111,11 @@ async function bootstrap() {
     const document = SwaggerModule.createDocument(app, config);
     SwaggerModule.setup('api/docs', app, document, {
       swaggerOptions: {
+        withCredentials: true,
         persistAuthorization: true,
       },
       useGlobalPrefix: true,
+      customSiteTitle: 'CollabDocs API Docs',
     });
 
     process.on('unhandledRejection', (reason) => {
