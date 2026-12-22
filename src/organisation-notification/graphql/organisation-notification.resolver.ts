@@ -11,6 +11,7 @@ import { PermissionEnum } from '@/permissions/permission.registry';
 import { RequirePermissions } from '@/commons/decorators/require-permissions.decorator';
 import { CustomJwtAuthGuard } from '@/commons/guards/jwt.auth.guard';
 import { PermissionGuard } from '@/commons/guards/permission.guard';
+import { ApiCookieAuth } from '@nestjs/swagger';
 
 @Resolver(() => GQLMembershipNotificationModel)
 export class OrganisationNotificationsResolver {
@@ -23,6 +24,7 @@ export class OrganisationNotificationsResolver {
     description:
       'Retrieves published notifications and membership read state for a specific membership.',
   })
+  @ApiCookieAuth('cookie')
   @RequirePermissions(PermissionEnum.NOTIFICATION.READ)
   @UseGuards(CustomJwtAuthGuard, PermissionGuard)
   async getMembershipNotifications(

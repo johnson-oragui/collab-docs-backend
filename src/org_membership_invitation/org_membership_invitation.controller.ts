@@ -29,7 +29,7 @@ import { GetOrganisationInvitationsQueryDto } from './dto/get-invitations-query.
 
 @ApiTags('Organisation -> Invitations')
 @ApiBearerAuth('bearer')
-@ApiCookieAuth(process.env.AUTH_COOKIE_NAME)
+@ApiCookieAuth('cookie')
 @Controller('api/v1/organisation-invitations')
 export class OrganisationInvitationController {
   constructor(

@@ -14,7 +14,7 @@ import { RoleService } from './role.service';
 
 @ApiTags('ROLES -> PERMISSIONS')
 @ApiBearerAuth('bearer')
-@ApiCookieAuth(process.env.AUTH_COOKIE_NAME)
+@ApiCookieAuth('cookie')
 @Controller('api/v1/roles-permissions')
 @UseGuards(CustomJwtAuthGuard, PermissionGuard)
 export class RoleController {

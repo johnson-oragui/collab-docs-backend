@@ -14,7 +14,7 @@ import { ApiResponseDto } from '@/commons/dtos/api-response.dto';
 
 @ApiTags('USERS')
 @ApiBearerAuth('bearer')
-@ApiCookieAuth(process.env.AUTH_COOKIE_NAME)
+@ApiCookieAuth('cookie')
 @Controller('api/v1/users')
 @UseGuards(CustomJwtAuthGuard)
 export default class UserController {

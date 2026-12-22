@@ -38,7 +38,7 @@ import { PublishDocumentDto } from './dto/document.publish.dto';
 @ApiTags('Documents')
 @Controller('api/v1/documents')
 @ApiBearerAuth('bearer')
-@ApiCookieAuth(process.env.AUTH_COOKIE_NAME)
+@ApiCookieAuth('cookie')
 export class DocumentController {
   constructor(private readonly documentService: DocumentService) {}
 

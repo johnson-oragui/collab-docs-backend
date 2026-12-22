@@ -30,7 +30,7 @@ import { uuidv7 } from 'uuidv7';
 @ApiTags('Organisation -> Membership -> Permissions')
 @Controller('api/v1/organisation-memberships')
 @ApiBearerAuth('bearer')
-@ApiCookieAuth(process.env.AUTH_COOKIE_NAME)
+@ApiCookieAuth('cookie')
 export class MembershipPermissionsController {
   constructor(
     private readonly membershipPermissionsService: MembershipPermissionsService,
