@@ -34,7 +34,7 @@ import { UpdateDocumentCommentDto } from './dto/document-comment.update.dto';
 @ApiTags('Document -> Comments')
 @Controller('api/v1/documents/:documentId/comments')
 @ApiBearerAuth('bearer')
-@ApiCookieAuth(process.env.AUTH_COOKIE_NAME)
+@ApiCookieAuth('cookie')
 @UseGuards(CustomJwtAuthGuard, PermissionGuard)
 export class DocumentCommentController {
   constructor(private readonly commentService: DocumentCommentService) {}

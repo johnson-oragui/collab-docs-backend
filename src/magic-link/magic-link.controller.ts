@@ -44,8 +44,9 @@ export class MagicLinkController {
   async requestMagicLink(
     @Body() dto: MagicLinkRequestDto,
     @Req() request: ExRequest,
+    @Res({ passthrough: true }) response: ExResponse,
   ) {
-    return await this.magicLinkService.magicLinkRequest(dto, request);
+    return await this.magicLinkService.magicLinkRequest(dto, request, response);
   }
 
   @Post('verify')
