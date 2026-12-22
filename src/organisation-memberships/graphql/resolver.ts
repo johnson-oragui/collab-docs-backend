@@ -13,6 +13,7 @@ import {
   OrganisationMembershipsResponseDto,
   OrganisationMembershipsResponseType,
 } from '@/organisation-memberships/graphql/dto/get-organisation-memberships.input';
+import { ApiCookieAuth } from '@nestjs/swagger';
 
 @Resolver(() => GQLOrganisationMembershipModel)
 export class OrganisationMembershipResolver {
@@ -26,6 +27,7 @@ export class OrganisationMembershipResolver {
   })
   @RequirePermissions(PermissionEnum.ORGANISATION_MEMBERSHIP.READ)
   @UseGuards(CustomJwtAuthGuard, PermissionGuard)
+  @ApiCookieAuth('cookie')
   async getOrganisationMemberships(
     @Context('req') req: ExRequest,
     @Args('filter', {

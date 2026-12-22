@@ -32,7 +32,7 @@ import { MarkNotificationDto } from './dto/mark-dto';
 
 @ApiTags('Organisation -> Notifications')
 @ApiBearerAuth('bearer')
-@ApiCookieAuth(process.env.AUTH_COOKIE_NAME)
+@ApiCookieAuth('cookie')
 @Controller('api/v1/organisation-notifications')
 export class OrganisationNotificationController {
   constructor(

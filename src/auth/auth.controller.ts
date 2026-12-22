@@ -147,7 +147,8 @@ export class AuthController {
 
   @Post('refresh')
   @ApiBearerAuth('bearer')
-  @ApiCookieAuth(process.env.AUTH_COOKIE_NAME)
+  @ApiCookieAuth('cookie')
+  @ApiCookieAuth('refreshCookie')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Refresh authentication tokens',
@@ -231,13 +232,14 @@ export class AuthController {
   }
 
   @Delete('logout')
+  @ApiBearerAuth('bearer')
+  @ApiCookieAuth('cookie')
   @UseGuards(CustomJwtAuthGuard, PermissionGuard)
   @RequireAnyPermission(PermissionEnum.NOTIFICATION.READ) // all users have this permission
   @ApiOperation({
     summary: 'Logout a user.',
   })
   @HttpCode(200)
-  @ApiBody({ type: CreateUserRequestDto })
   @ApiCreatedResponse({
     description: 'Logout successful.',
     example: {

@@ -27,7 +27,7 @@ import { PermissionGuard } from '@/commons/guards/permission.guard';
 
 @ApiTags('Organisation Audits')
 @ApiBearerAuth('bearer')
-@ApiCookieAuth(process.env.AUTH_COOKIE_NAME)
+@ApiCookieAuth('cookie')
 @Controller('api/v1/organisation-audits')
 export class OrganisationAuditController {
   constructor(private readonly auditService: OrganisationAuditService) {}

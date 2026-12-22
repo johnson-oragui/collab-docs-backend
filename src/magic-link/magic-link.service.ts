@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -37,6 +38,10 @@ import { StringValue } from '@/jwt-service/jwt.interface';
 import { UserSessionService } from '@/user_sessions/user-session.service';
 import { MagicLinkSessionEntity } from './magic-link.entity';
 import { asyncStore } from '@/commons/storage/async-storage';
+import { RedisClientType } from 'redis';
+import { RedisService } from '@/redis/redis.service';
+import { LoginLockoutService } from '@/login-lockout/login-lockout.service';
+import { LoginRateLimitService } from '@/login-lockout/login-rate-limit.service';
 
 @Injectable()
 export class MagicLinkService {
@@ -50,6 +55,8 @@ export class MagicLinkService {
   authRefreshCookieName: string;
   cookieExpiresIn: string;
   cookieRefreshExpiresIn: string;
+
+  redisClient: RedisClientType;
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly configService: ConfigService,
@@ -58,7 +65,14 @@ export class MagicLinkService {
     private readonly customJwtService: CustomJwtService,
 
     private readonly userSessionService: UserSessionService,
+
+    private readonly redisService: RedisService,
+
+    private readonly loginLockoutService: LoginLockoutService,
+
+    private readonly loginRateLimitService: LoginRateLimitService,
   ) {
+    this.redisClient = this.redisService.getClient();
     const expiryMinutes = Number(
       this.configService.getOrThrow<string>('MAGIC_LINK_EXPIRY_MINUTES'),
     );
@@ -86,11 +100,63 @@ export class MagicLinkService {
       '30d',
     );
   }
-  async magicLinkRequest(dto: MagicLinkRequestDto, request: ExRequest) {
+  async magicLinkRequest(
+    dto: MagicLinkRequestDto,
+    request: ExRequest,
+    response: ExResponse,
+  ) {
     try {
       const email = dto.email.trim().toLowerCase();
       const now = new Date();
       const requestId = asyncStore.getStore()?.requestId;
+      const metadata = {
+        ipAddress: request.ip ?? null,
+        userAgent: request.headers['user-agent'] ?? null,
+      };
+
+      if (!metadata.ipAddress) {
+        throw new ServiceUnavailableException(
+          'Unable to determine client IP address.',
+        );
+      }
+
+      const loginRatelimitLockout =
+        await this.loginRateLimitService.consumeLoginRequest(
+          metadata.ipAddress,
+          true,
+        );
+      if (!loginRatelimitLockout.allowed) {
+        response.setHeader(
+          'Retry-After',
+          String(loginRatelimitLockout.retryAfterSeconds),
+        );
+
+        throw new HttpException(
+          {
+            message: 'Too many login requests. Please try again later.',
+          },
+          429,
+        );
+      }
+
+      const lockoutStatus = await this.loginLockoutService.getLockoutStatus(
+        email,
+        metadata.ipAddress,
+        true,
+      );
+
+      if (lockoutStatus.isLocked) {
+        response.setHeader(
+          'Retry-After',
+          String(lockoutStatus.remainingSeconds),
+        );
+        throw new HttpException(
+          {
+            message: `Too many failed login attempts. Please try again later in ${Math.ceil(lockoutStatus.remainingSeconds / 60)} minute(s).`,
+          },
+          429,
+        );
+      }
 
       const rawToken = this.getToken();
       const tokenHash = this.hashToken(rawToken);
@@ -113,6 +179,11 @@ export class MagicLinkService {
           .getOne();
 
         if (!user) {
+          await this.loginLockoutService.recordFailedAttempt(
+            email,
+            metadata.ipAddress ?? '',
+            true,
+          );
           this.logger.log(
             `User not found for magic link request. . email: ${email}. requestId: ${requestId}`,
           );
@@ -184,6 +255,11 @@ export class MagicLinkService {
           entityManager,
           EmailEventTypeEnum.MAGIC_LINK,
           emailPayload,
+        );
+        await this.loginLockoutService.resetLockout(
+          email,
+          metadata.ipAddress ?? '',
+          true,
         );
       });
       return new ApiResponseDto({

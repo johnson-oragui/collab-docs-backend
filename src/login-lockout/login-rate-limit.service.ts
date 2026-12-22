@@ -2,7 +2,10 @@ import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
 
 import { RedisService } from '@/redis/redis.service';
-import { LOGIN_RATE_LIMIT } from './login-lockout.constants';
+import {
+  LOGIN_RATE_LIMIT,
+  MAGIC_LINK_LOGIN_RATE_LIMIT,
+} from './login-lockout.constants';
 import { ILoginRateLimitResult } from './login-lockout.interface';
 
 /**
@@ -19,15 +22,20 @@ export class LoginRateLimitService {
       .digest('hex');
   }
 
-  private getRateLimitKey(ipAddress: string): string {
+  private getRateLimitKey(ipAddress: string, magicLink: boolean): string {
     const ipHash = this.getIpHash(ipAddress);
+    if (magicLink)
+      return `${MAGIC_LINK_LOGIN_RATE_LIMIT.KEY_PREFIX}:${ipHash}:requests`;
 
     return `${LOGIN_RATE_LIMIT.KEY_PREFIX}:${ipHash}:requests`;
   }
 
-  async consumeLoginRequest(ipAddress: string): Promise<ILoginRateLimitResult> {
+  async consumeLoginRequest(
+    ipAddress: string,
+    isMagicLink: boolean = false,
+  ): Promise<ILoginRateLimitResult> {
     const client = this.redisService.getClient();
-    const key = this.getRateLimitKey(ipAddress);
+    const key = this.getRateLimitKey(ipAddress, isMagicLink);
 
     const script = `
       local requestsKey = KEYS[1]
@@ -66,8 +74,14 @@ export class LoginRateLimitService {
     const result = (await client.eval(script, {
       keys: [key],
       arguments: [
-        String(LOGIN_RATE_LIMIT.MAX_REQUESTS),
-        String(LOGIN_RATE_LIMIT.WINDOW_SECONDS),
+        String(
+          (isMagicLink ? MAGIC_LINK_LOGIN_RATE_LIMIT : LOGIN_RATE_LIMIT)
+            .MAX_REQUESTS,
+        ),
+        String(
+          (isMagicLink ? MAGIC_LINK_LOGIN_RATE_LIMIT : LOGIN_RATE_LIMIT)
+            .WINDOW_SECONDS,
+        ),
       ],
     })) as number[];
 

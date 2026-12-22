@@ -6,6 +6,7 @@ import { CustomJwtAuthGuard } from '@/commons/guards/jwt.auth.guard';
 import { UserService } from '../user.service';
 import { GQLUserModel } from './user.model';
 import { UserResponseType, UserResponseDto } from '../dto/me.dto';
+import { ApiCookieAuth } from '@nestjs/swagger';
 
 @Resolver(() => GQLUserModel)
 export class UserResolver {
@@ -15,6 +16,7 @@ export class UserResolver {
     name: 'me',
     description: 'Retrieves the currently authenticated user profile session.',
   })
+  @ApiCookieAuth('cookie')
   @UseGuards(CustomJwtAuthGuard)
   async getCurrentUser(
     @Context('req') req: ExRequest,
