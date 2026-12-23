@@ -636,6 +636,21 @@ export class AuthService {
 
       await this.userSessionService.revokeSession(userId!, sessionId);
 
+      response.clearCookie(this.authCookieName, {
+        httpOnly: true,
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
+      response.clearCookie(this.authRefreshCookieName, {
+        httpOnly: true,
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
+
       return new ApiResponseDto({
         message: 'Logout successful.',
         success: true,

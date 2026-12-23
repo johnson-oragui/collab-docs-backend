@@ -249,7 +249,10 @@ export class AuthController {
       success: true,
     },
   })
-  async logout(@Req() request: ExRequest) {
-    return await this.authService.logout(request);
+  async logout(
+    @Req() request: ExRequest,
+    @Res({ passthrough: true }) response: ExResponse,
+  ) {
+    return await this.authService.logout(request, response);
   }
 }
