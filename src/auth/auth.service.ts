@@ -584,6 +584,25 @@ export class AuthService {
 
       response.setHeader('X-REFRESH-TOKEN', rotated.refreshToken);
 
+      response.cookie(this.authCookieName, accessToken, {
+        maxAge: convertToCookieMaxAge(this.cookieExpiresIn as StringValue),
+        httpOnly: true,
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
+      response.cookie(this.authRefreshCookieName, rotated.refreshToken, {
+        maxAge: convertToCookieMaxAge(
+          this.cookieRefreshExpiresIn as StringValue,
+        ),
+        httpOnly: true,
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
+
       return {
         success: true,
         message: 'Token refreshed successfully.',
@@ -600,6 +619,7 @@ export class AuthService {
           organisationId: organisation.id,
           organisationName: organisation.name,
           organisationRole: membership.role.name,
+          membershipId: membership.id,
         },
       };
     } catch (error) {
