@@ -18,6 +18,7 @@ export type CurrentUser = {
         id: string;
         role?: { name?: TRoleEnum | null; id: string } | null;
         status?: TOrganisationMembershipStatusEnum | null;
+        organisation: { name: string; id: string };
       }[]
     | null;
 };

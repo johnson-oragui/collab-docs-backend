@@ -446,7 +446,7 @@ export class AuthService {
 
       response.cookie(this.authCookieName, accessToken, {
         maxAge: convertToCookieMaxAge(this.cookieExpiresIn as StringValue),
-        httpOnly: this.nodeEnv !== 'development',
+        httpOnly: true,
         path: '/',
         secure: this.nodeEnv !== 'development',
         sameSite: 'lax',
@@ -456,7 +456,7 @@ export class AuthService {
         maxAge: convertToCookieMaxAge(
           this.cookieRefreshExpiresIn as StringValue,
         ),
-        httpOnly: this.nodeEnv !== 'development',
+        httpOnly: true,
         path: '/',
         secure: this.nodeEnv !== 'development',
         sameSite: 'lax',
@@ -480,6 +480,7 @@ export class AuthService {
           organisationId: selectedMembership.organisation.id,
           organisationName: selectedMembership.organisation.name,
           organisationRole: selectedMembership.role.name,
+          membershipId: selectedMembership.id,
         },
       };
     } catch (error) {
@@ -584,6 +585,25 @@ export class AuthService {
 
       response.setHeader('X-REFRESH-TOKEN', rotated.refreshToken);
 
+      response.cookie(this.authCookieName, accessToken, {
+        maxAge: convertToCookieMaxAge(this.cookieExpiresIn as StringValue),
+        httpOnly: true,
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
+      response.cookie(this.authRefreshCookieName, rotated.refreshToken, {
+        maxAge: convertToCookieMaxAge(
+          this.cookieRefreshExpiresIn as StringValue,
+        ),
+        httpOnly: true,
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
+
       return {
         success: true,
         message: 'Token refreshed successfully.',
@@ -600,6 +620,7 @@ export class AuthService {
           organisationId: organisation.id,
           organisationName: organisation.name,
           organisationRole: membership.role.name,
+          membershipId: membership.id,
         },
       };
     } catch (error) {
@@ -609,7 +630,7 @@ export class AuthService {
     }
   }
 
-  async logout(request: ExRequest) {
+  async logout(request: ExRequest, response: ExResponse) {
     try {
       if (request.authType !== 'ACCESS_TOKEN') {
         throw new HttpException({ message: 'Cannot logout with API Key' }, 400);
@@ -635,6 +656,21 @@ export class AuthService {
       );
 
       await this.userSessionService.revokeSession(userId!, sessionId);
+
+      response.clearCookie(this.authCookieName, {
+        httpOnly: true,
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
+      response.clearCookie(this.authRefreshCookieName, {
+        httpOnly: true,
+        path: '/',
+        secure: this.nodeEnv !== 'development',
+        sameSite: 'lax',
+        priority: 'high',
+      });
 
       return new ApiResponseDto({
         message: 'Logout successful.',

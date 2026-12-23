@@ -118,6 +118,7 @@ export class AuthController {
                 organisationId: '550e8400-e29b-41d4-a716-446655440000',
                 organisationName: 'Acme Technologies',
                 organisationRole: 'ORG_ADMIN',
+                membershipId: '550e8400-e29b-41d4-a716-446655440000',
               },
             },
           },
@@ -248,7 +249,10 @@ export class AuthController {
       success: true,
     },
   })
-  async logout(@Req() request: ExRequest) {
-    return await this.authService.logout(request);
+  async logout(
+    @Req() request: ExRequest,
+    @Res({ passthrough: true }) response: ExResponse,
+  ) {
+    return await this.authService.logout(request, response);
   }
 }

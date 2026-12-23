@@ -476,6 +476,7 @@ export class MagicLinkService {
               organisationId: selectedMembership.organisation.id,
               organisationName: selectedMembership.organisation.name,
               organisationRole: selectedMembership.role.name,
+              membershipId: selectedMembership.id,
             },
           };
         });
@@ -679,6 +680,7 @@ export class MagicLinkService {
               organisationId: selectedMembership.organisation.id,
               organisationName: selectedMembership.organisation.name,
               organisationRole: selectedMembership.role.name,
+              membershipId: selectedMembership.id,
             },
           };
         }

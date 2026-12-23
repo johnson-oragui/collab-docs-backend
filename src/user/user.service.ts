@@ -29,7 +29,10 @@ export class UserService {
         id: request.user?.id,
         organisationMemberships: { organisation: { id: organisationId } },
       },
-      relations: { profile: true, organisationMemberships: { role: true } },
+      relations: {
+        profile: true,
+        organisationMemberships: { role: true, organisation: true },
+      },
       select: {
         id: true,
         email: true,
@@ -40,6 +43,7 @@ export class UserService {
           id: true,
           role: { name: true, id: true },
           status: true,
+          organisation: { name: true, id: true },
         },
       },
     });

@@ -41,6 +41,7 @@ export default class UserController {
               id: '01a1c067-bda4-7271-a966-b6b63c0f6495',
               name: 'ORG_ADMIN',
             },
+            organisation: { name: 'Johnson Workspace' },
           },
         ],
       },
