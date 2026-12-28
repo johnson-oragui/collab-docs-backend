@@ -126,6 +126,10 @@ jobs:
           CORS_ORIGIN=http://localhost:3000,http://localhost:3001
 
           REDIS_URL=redis://localhost:6379/1
+
+          MAGIC_LINK_EXPIRY_MINUTES=5
+          MAGIC_LINK_COOKIE_NAME=mg-cookie
+
           EOF
 
       - name: Verify test environment
