@@ -1,12 +1,10 @@
+import { GQLNotificationMembershipModel } from '@/organisation-memberships/graphql/organisation-memberships.model';
 import { Field, ID, ObjectType } from '@nestjs/graphql';
 
-@ObjectType('GQLNotificationRecipientsModel', {
-  description: 'Drafted notification.',
+@ObjectType('GQLNotificationRecipientModel', {
+  description: 'Notification Recipient.',
 })
-export class GQLNotificationRecipientsModel {
-  @Field(() => ID)
-  declare id: string;
-
-  @Field(() => ID, { nullable: false })
-  declare membershipId: string;
+export class GQLNotificationRecipientModel {
+  @Field(() => GQLNotificationMembershipModel, { nullable: true })
+  declare membership?: GQLNotificationMembershipModel | null;
 }

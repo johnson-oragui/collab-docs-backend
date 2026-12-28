@@ -9,3 +9,11 @@ export class GQLRoleModel {
   @Field(() => String, { nullable: true })
   name?: TRoleEnum | null;
 }
+
+@ObjectType('GQLNotificationRoleModel', {
+  description: 'Role associated with a notification recipient.',
+})
+export class GQLNotificationRoleModel {
+  @Field(() => String, { nullable: true })
+  declare name: string | null;
+}
