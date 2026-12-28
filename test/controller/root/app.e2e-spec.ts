@@ -3,18 +3,24 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import { createHttpClient } from '@/test/fixtures/helpers/http-request';
 import { createE2eApp } from '@/test/fixtures/create-e2e-app';
+// import { logMemory } from '@/test/fixtures/helpers/logMemory';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
   let http: ReturnType<typeof createHttpClient>;
 
   beforeAll(async () => {
+    // logMemory('BEFORE APP CREATION');
     app = await createE2eApp();
+    // logMemory('AFTER APP CREATION');
     http = createHttpClient(app);
   });
 
   afterAll(async () => {
-    await app.close();
+    if (app) {
+      await app.close();
+      // logMemory('AFTER APP CLOSE');
+    }
   });
 
   it('/ (GET)', async () => {

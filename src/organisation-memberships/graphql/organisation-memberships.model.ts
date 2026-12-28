@@ -4,9 +4,15 @@ import {
 } from '@/database/database.enums';
 import { GQLMembershipSuspensionHistories } from '@/org_membership_suspension_histories/graphql/model';
 import { GQLOrganisationModel } from '@/organisations/grapgql/model';
-import { GQLRoleModel } from '@/roles/grapgql/role.model';
-import { GQLUserModel } from '@/user/graphql/user.model';
-import { Field, ID, ObjectType, registerEnumType } from '@nestjs/graphql';
+import {
+  GQLNotificationRoleModel,
+  GQLRoleModel,
+} from '@/roles/grapgql/role.model';
+import {
+  GQLNotificationUserModel,
+  GQLUserModel,
+} from '@/user/graphql/user.model';
+import { Field, ID, ObjectType } from '@nestjs/graphql';
 
 @ObjectType('GQLOrganisationMembershipModel')
 export class GQLOrganisationMembershipModel {
@@ -33,4 +39,19 @@ export class GQLOrganisationMembershipModel {
 
   @Field(() => GQLRoleModel, { nullable: true })
   role?: GQLRoleModel | null;
+}
+
+@ObjectType('GQLNotificationMembershipModel', {
+  description:
+    'Organisation membership associated with a notification recipient.',
+})
+export class GQLNotificationMembershipModel {
+  @Field(() => ID)
+  declare id: string;
+
+  @Field(() => GQLNotificationUserModel, { nullable: true })
+  declare user?: GQLNotificationUserModel | null;
+
+  @Field(() => GQLNotificationRoleModel, { nullable: true })
+  declare role?: GQLNotificationRoleModel | null;
 }

@@ -14,6 +14,7 @@ import { UserSessionEntity } from '@/user_sessions/user-session.entity';
 import { UserSessionTokenEntity } from '@/user-session-token/user-session-token.entity';
 
 import { UserSessionTokenStatusEnum } from '@/database/database.enums';
+// import { logMemory } from '@/test/fixtures/helpers/logMemory';
 
 describe('Authentication Login (e2e)', () => {
   let app: INestApplication;
@@ -42,7 +43,9 @@ describe('Authentication Login (e2e)', () => {
   };
 
   beforeAll(async () => {
+    // logMemory('BEFORE APP CREATION');
     app = await createE2eApp();
+    // logMemory('AFTER APP CREATION');
 
     http = createHttpClient(app);
     dataSource = app.get(DataSource);
@@ -152,6 +155,7 @@ describe('Authentication Login (e2e)', () => {
 
     if (app) {
       await app.close();
+      // logMemory('AFTER APP CLOSE');
     }
   });
 

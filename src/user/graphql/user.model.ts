@@ -29,3 +29,18 @@ export class GQLUserModel {
   })
   organisationMemberships?: GQLOrganisationMembershipModel[] | null;
 }
+
+@ObjectType('GQLNotificationUserModel', {
+  description: 'User associated with a notification recipient.',
+})
+export class GQLNotificationUserModel {
+  @Field(() => ID)
+  @Field(() => String, { nullable: true })
+  declare firstName: string | null;
+
+  @Field(() => String, { nullable: true })
+  declare lastName: string | null;
+
+  @Field(() => String, { nullable: true })
+  declare email: string | null;
+}

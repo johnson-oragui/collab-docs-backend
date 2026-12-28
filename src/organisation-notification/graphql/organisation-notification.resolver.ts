@@ -12,6 +12,10 @@ import { RequirePermissions } from '@/commons/decorators/require-permissions.dec
 import { CustomJwtAuthGuard } from '@/commons/guards/jwt.auth.guard';
 import { PermissionGuard } from '@/commons/guards/permission.guard';
 import { ApiCookieAuth } from '@nestjs/swagger';
+import {
+  DraftedNotificationsResponseDto,
+  GetDraftedNotificationsQueryInputDto,
+} from './dto/get-notification.drafts.dt';
 
 @Resolver(() => GQLMembershipNotificationModel)
 export class OrganisationNotificationsResolver {
@@ -39,5 +43,23 @@ export class OrganisationNotificationsResolver {
       req,
       filter,
     );
+  }
+
+  @Query(() => DraftedNotificationsResponseDto, {
+    name: 'getNotificationDrafts',
+    description: 'Retrieves drafted notifications.',
+  })
+  @ApiCookieAuth('cookie')
+  @RequirePermissions(PermissionEnum.NOTIFICATION.CREATE)
+  @UseGuards(CustomJwtAuthGuard, PermissionGuard)
+  async getNotificationDrafts(
+    @Context('req') req: ExRequest,
+    @Args('filter', {
+      type: () => GetDraftedNotificationsQueryInputDto,
+      nullable: true,
+    })
+    filter: GetDraftedNotificationsQueryInputDto,
+  ): Promise<DraftedNotificationsResponseDto> {
+    return await this.notificationsService.getNotificationDrafts(req, filter);
   }
 }

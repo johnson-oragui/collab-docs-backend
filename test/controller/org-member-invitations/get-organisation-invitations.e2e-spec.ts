@@ -239,6 +239,12 @@ describe('Get Invitations e2e ', () => {
     });
   };
 
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
+
   it('should return 401 when fetching invitations without authorization', async () => {
     const res = await http.get('organisation-invitations');
     expect(res.statusCode).toBe(401);

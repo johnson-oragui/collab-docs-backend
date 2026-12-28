@@ -244,14 +244,18 @@ describe('Organisation Notification Deletion (e2e)', () => {
   afterAll(async () => {
     if (dataSource?.isInitialized) {
       if (createdNotificationIds.length > 0) {
-        await dataSource
-          .getRepository(NotificationOutboxEntity)
-          .createQueryBuilder()
-          .delete()
-          .where('"notification_id" IN (:...ids)', {
-            ids: createdNotificationIds,
-          })
-          .execute();
+        try {
+          await dataSource
+            .getRepository(NotificationOutboxEntity)
+            .createQueryBuilder()
+            .delete()
+            .where('"notification_id" IN (:...ids)', {
+              ids: createdNotificationIds,
+            })
+            .execute();
+        } catch {
+          // ignore
+        }
 
         await dataSource
           .getRepository(NotificationRecipientEntity)

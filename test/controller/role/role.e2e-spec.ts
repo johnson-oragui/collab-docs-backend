@@ -14,7 +14,7 @@ import { UserSessionEntity } from '@/user_sessions/user-session.entity';
 import { UserSessionTokenEntity } from '@/user-session-token/user-session-token.entity';
 
 import { EmailVerificationService } from '@/email-verification/email-verification.service';
-import { OrganisationStatusEnum, RoleEnum } from '@/database/database.enums';
+// import { logMemory } from '@/test/fixtures/helpers/logMemory';
 
 describe('ROLES and PERMISSIONS (e2e)', () => {
   let app: INestApplication;
@@ -48,7 +48,9 @@ describe('ROLES and PERMISSIONS (e2e)', () => {
   };
 
   beforeAll(async () => {
+    // logMemory('BEFORE APP CREATION');
     app = await createE2eApp();
+    // logMemory('AFTER APP CREATION');
 
     http = createHttpClient(app);
     dataSource = app.get(DataSource);
@@ -183,6 +185,7 @@ describe('ROLES and PERMISSIONS (e2e)', () => {
 
     if (app) {
       await app.close();
+      // logMemory('AFTER APP CLOSE');
     }
   });
 
