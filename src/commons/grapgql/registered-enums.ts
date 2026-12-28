@@ -5,7 +5,7 @@ import {
   RoleEnum,
 } from '@/database/database.enums';
 import { registerEnumType } from '@nestjs/graphql';
-import { ActionEnum } from '../enums';
+import { ActionEnum, CreatableNotificationStatusEnum } from '../enums';
 
 let isRegistered = false;
 
@@ -37,6 +37,11 @@ export function registerGraphqlEnums(): void {
   registerEnumType(NotificationTypeEnum, {
     name: 'NotificationTypeEnum',
     description: 'Type of Notification.',
+  });
+
+  registerEnumType(CreatableNotificationStatusEnum, {
+    name: 'CreatableNotificationStatusEnum',
+    description: 'Status of Notification',
   });
 
   isRegistered = true;
