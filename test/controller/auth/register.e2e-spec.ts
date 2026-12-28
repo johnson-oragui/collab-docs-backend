@@ -14,6 +14,7 @@ import { UserSessionEntity } from '@/user_sessions/user-session.entity';
 import { RoleEnum } from '@/database/database.enums';
 import { PasswordService } from '@/password/password.service';
 import { uuidv7 } from 'uuidv7';
+// import { logMemory } from '@/test/fixtures/helpers/logMemory';
 
 describe('Authentication Registration (e2e)', () => {
   let app: INestApplication;
@@ -47,7 +48,9 @@ describe('Authentication Registration (e2e)', () => {
   };
 
   beforeAll(async () => {
+    // logMemory('BEFORE APP CREATION');
     app = await createE2eApp();
+    // logMemory('AFTER APP CREATION');
 
     http = createHttpClient(app);
     dataSource = app.get(DataSource);
@@ -121,6 +124,7 @@ describe('Authentication Registration (e2e)', () => {
 
     if (app) {
       await app.close();
+      // logMemory('AFTER APP CLOSE');
     }
   });
 

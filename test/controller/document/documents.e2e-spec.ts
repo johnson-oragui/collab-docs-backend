@@ -28,6 +28,7 @@ import {
 } from '@/database/database.enums';
 import { DocumentPermissionEntity } from '@/document-permissions/document-permission.entity';
 import { DocumentEntity } from '@/document/document.entity';
+// import { logMemory } from '@/test/fixtures/helpers/logMemory';
 
 describe('Documents Lifecycle, Scope, Permissions and Trash (e2e)', () => {
   let app: INestApplication;
@@ -192,7 +193,9 @@ describe('Documents Lifecycle, Scope, Permissions and Trash (e2e)', () => {
   };
 
   beforeAll(async () => {
+    // logMemory('BEFORE APP CREATION');
     app = await createE2eApp();
+    // logMemory('AFTER APP CREATION');
     http = createHttpClient(app);
     dataSource = app.get(DataSource);
     emailVerificationService = app.get(EmailVerificationService);
@@ -337,6 +340,7 @@ describe('Documents Lifecycle, Scope, Permissions and Trash (e2e)', () => {
 
     if (app) {
       await app.close();
+      // logMemory('AFTER APP CLOSE');
     }
   });
 
