@@ -1,6 +1,13 @@
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, In } from 'typeorm';
+import {
+  DataSource,
+  FindOptionsWhere,
+  In,
+  IsNull,
+  MoreThan,
+  Or,
+} from 'typeorm';
 import { CreateNotificationDto } from './dto/create.dto';
 import { type Request as ExRequest } from 'express';
 import { CreatableNotificationStatusEnum } from '@/commons/enums';
@@ -25,6 +32,7 @@ import { UpdateNotificationDto } from './dto/update.dto';
 import { GQLPaginationMetaModel } from '@/commons/dtos/pagination-meta.dto';
 import { GetNotificationsQueryInputDto } from './graphql/dto/get-notifications-input.dto';
 import { MarkNotificationDto } from './dto/mark-dto';
+import { GetDraftedNotificationsQueryInputDto } from './graphql/dto/get-notification.drafts.dt';
 
 @Injectable()
 export class OrganisationNotificationService {
@@ -530,6 +538,112 @@ export class OrganisationNotificationService {
       return handleServiceMethodError(
         error,
         'Failed to retrieve membership notifications',
+      );
+    }
+  }
+
+  async getNotificationDrafts(
+    request: ExRequest,
+
+    query: GetDraftedNotificationsQueryInputDto,
+  ) {
+    try {
+      const { organisationId, membershipId } =
+        this.getOrganisationAndActorId(request);
+
+      const rawPage = query?.page ?? this.DEFAULT_PAGE;
+      const rawLimit = query?.limit ?? this.DEFAULT_LIMIT;
+
+      if (!Number.isInteger(rawPage) || rawPage < 1) {
+        throw new HttpException(
+          {
+            message:
+              'Page must be a positive integer greater than or equal to 1',
+          },
+          400,
+        );
+      }
+
+      if (!Number.isInteger(rawLimit) || rawLimit < 1) {
+        throw new HttpException(
+          {
+            message:
+              'Limit must be a positive integer greater than or equal to 1',
+          },
+          400,
+        );
+      }
+
+      const page = rawPage;
+      const limit = Math.min(rawLimit, this.MAX_LIMIT);
+      const offset = (page - 1) * limit;
+
+      const notificationRepo =
+        this.dataSource.getRepository(NotificationEntity);
+
+      const where: FindOptionsWhere<NotificationEntity> = {
+        organisationId,
+        createdByMembershipId: membershipId,
+        isDeleted: false,
+        ...(query.type && { type: query.type }),
+        draftExpiresAt: Or(IsNull(), MoreThan(new Date())),
+        status: NotificationStatusEnum.DRAFT,
+      };
+
+      const [total, items] = await Promise.all([
+        notificationRepo.countBy(where),
+        notificationRepo.find({
+          where,
+          take: limit,
+          skip: offset,
+
+          relations: { recipients: { membership: { user: true, role: true } } },
+          select: {
+            id: true,
+            title: true,
+            message: true,
+            createdAt: true,
+            draftExpiresAt: true,
+            // status: true,
+            type: true,
+            recipients: {
+              id: true,
+              membership: {
+                id: true,
+                role: { name: true },
+                user: {
+                  id: true,
+                  firstName: true,
+                  lastName: true,
+                  email: true,
+                },
+              },
+            },
+          },
+        }),
+      ]);
+
+      const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
+
+      const meta = new GQLPaginationMetaModel({
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1 && totalPages > 0,
+      });
+
+      return {
+        success: true,
+        message: 'Drafted notifications retrieved successfully',
+        data: items,
+        meta,
+      };
+    } catch (error) {
+      return handleServiceMethodError(
+        error,
+        'Failed to retrieve drafted notifications',
       );
     }
   }
@@ -1454,7 +1568,10 @@ export class OrganisationNotificationService {
     const organisationId =
       request.organisation?.id ?? request.decodedUser?.organisationId;
 
-    if (!organisationId) {
+    const membershipId =
+      request.membership?.id ?? request.decodedUser?.organisationmembershipId;
+
+    if (!organisationId || !membershipId) {
       throw new HttpException(
         { message: 'Organisation context is required' },
         400,
@@ -1464,6 +1581,6 @@ export class OrganisationNotificationService {
     if (!actorUserId) {
       throw new HttpException({ message: 'Unauthorized' }, 401);
     }
-    return { organisationId, actorUserId };
+    return { organisationId, actorUserId, membershipId };
   }
 }
