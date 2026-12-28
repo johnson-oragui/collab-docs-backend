@@ -183,30 +183,6 @@ describe('Notifications WebSocket Client-Server E2E (Full Auth)', () => {
 
   const openSockets: ClientSocket[] = [];
 
-  // const membershipRepoMock = {
-  //   findOne: jest.fn(async ({ where }: any) => {
-  //     if (
-  //       where.user?.id === 'user-1' &&
-  //       where.organisation?.id === 'org-a' &&
-  //       where.id === 'mem-org-a-1' &&
-  //       where.status === OrganisationMembershipStatusEnum.ACTIVE
-  //     ) {
-  //       return {
-  //         id: 'mem-org-a-1',
-  //         user: {
-  //           id: 'user-1',
-  //           email: 'member1@example.org',
-  //         },
-  //         organisation: {
-  //           id: 'org-a',
-  //         },
-  //         status: OrganisationMembershipStatusEnum.ACTIVE,
-  //       };
-  //     }
-
-  //     return null;
-  //   }),
-  // };
   const membershipRepoMock = {
     findOne: jest.fn(async ({ where }: any) => {
       if (where.status !== OrganisationMembershipStatusEnum.ACTIVE) {

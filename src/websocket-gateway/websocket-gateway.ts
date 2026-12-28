@@ -143,7 +143,7 @@ export class WebSocketNotificationsGateway
   }
 
   handleDisconnect(client: TAuthenticatedSocket): void {
-    const membershipId = client.data.member.id;
+    const membershipId = client?.data?.member?.id;
     this.logger.debug(
       `Socket ${client.id} (membership=${membershipId}) disconnected`,
     );
@@ -154,7 +154,7 @@ export class WebSocketNotificationsGateway
     @ConnectedSocket() client: TAuthenticatedSocket,
     @MessageBody() payload: ISubscribeMembershipRoomDto,
   ): Promise<{ subscribed: boolean; room: string }> {
-    const membershipId = client.data.member.id;
+    const membershipId = client?.data?.member?.id;
     if (!membershipId || membershipId !== payload.membershipId) {
       throw new WsException('membershipId is required');
     }
