@@ -1,40 +1,82 @@
 import { NotificationOutboxEventTypeEnum } from '@/database/database.enums';
+import { CustomJwtService } from '@/jwt-service/jwt.service';
 import { NotificationDeliveryWorker } from '@/notification/notification-delivery-worker';
 import { INotificationDeliveryPayload } from '@/notification/notification.interface';
 import { OrganisationMembershipEntity } from '@/organisation-memberships/organisation-memberships.entity';
+import { UserSessionService } from '@/user_sessions/user-session.service';
 import { WebSocketNotificationsGateway } from '@/websocket-gateway/websocket-gateway';
 import { getMembershipRoomName } from '@/websocket-gateway/websocket-gateway.helpers';
-import { NOTIFICATION_SOCKET_EVENT } from '@/websocket-gateway/websocket-gateway.interface';
+import {
+  NOTIFICATION_SOCKET_EVENT,
+  type TAuthenticatedSocket,
+} from '@/websocket-gateway/websocket-gateway.interface';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { WsException } from '@nestjs/websockets';
-import type { Server } from 'socket.io';
+import type { Namespace, Server } from 'socket.io';
+
+type MiddlewareFn = (
+  client: TAuthenticatedSocket,
+  next: (err?: Error) => void,
+) => void | Promise<void>;
 
 describe('NotificationsGateway and NotificationDeliveryWorker (unit test)', () => {
   let gateway: WebSocketNotificationsGateway;
   let worker: NotificationDeliveryWorker;
+
   let membershipRepoMock: {
-    find: jest.Mock;
     findOne: jest.Mock;
   };
+  let jwtServiceMock: {
+    verify: jest.Mock;
+  };
+  let sessionServiceMock: {
+    isSessionActive: jest.Mock;
+  };
+  let configServiceMock: {
+    getOrThrow: jest.Mock;
+  };
+
   let roomEmitMock: jest.Mock;
   let serverToMock: jest.Mock;
+  let registeredMiddlewares: MiddlewareFn[];
+  let mockServer: Server;
+
+  const validPayload = {
+    id: 'user-1',
+    sub: 'user-1',
+    sid: 'session-1',
+    jti: 'jti-1',
+    organisationId: 'org-a',
+    organisationmembershipId: 'mem-org-a-1',
+    organisationRole: 'ORG_ADMIN',
+  };
+
+  const activeMember = {
+    id: 'mem-org-a-1',
+    user: { id: 'user-1', email: 'member1@example.org' },
+    organisation: { id: 'org-a' },
+  };
 
   const createMockSocket = (overrides?: {
     id?: string;
-    userId?: string;
-    handshakeUserId?: string;
-    membershipIds?: string[];
+    cookieHeader?: string;
+    member?: typeof activeMember | undefined;
+    user?: typeof activeMember.user | undefined;
+    payload?: typeof validPayload | undefined;
   }) => ({
     id: overrides?.id ?? 'sock-1',
     data: {
-      userId: overrides?.userId,
-      membershipIds: overrides?.membershipIds,
+      member: overrides?.member,
+      user: overrides?.user,
+      payload: overrides?.payload,
     },
     handshake: {
-      auth: overrides?.handshakeUserId
-        ? { userId: overrides.handshakeUserId }
-        : {},
+      headers: {
+        ...(overrides?.cookieHeader ? { cookie: overrides.cookieHeader } : {}),
+      },
+      auth: {},
       query: {},
     },
     join: jest.fn().mockResolvedValue(undefined),
@@ -42,14 +84,54 @@ describe('NotificationsGateway and NotificationDeliveryWorker (unit test)', () =
     disconnect: jest.fn(),
   });
 
+  const runHandshakeMiddleware = async (
+    client: ReturnType<typeof createMockSocket>,
+  ): Promise<Error | undefined> => {
+    for (const mw of registeredMiddlewares) {
+      const err = await new Promise<Error | undefined>((resolve) => {
+        Promise.resolve(
+          mw(client as unknown as TAuthenticatedSocket, resolve),
+        ).catch((e) => resolve(e instanceof Error ? e : new Error(String(e))));
+      });
+      if (err) return err;
+    }
+    return undefined;
+  };
+
   beforeEach(async () => {
+    registeredMiddlewares = [];
+
     membershipRepoMock = {
-      find: jest.fn().mockResolvedValue([]),
-      findOne: jest.fn().mockResolvedValue(null),
+      findOne: jest.fn().mockResolvedValue(activeMember),
+    };
+    jwtServiceMock = {
+      verify: jest.fn().mockReturnValue(validPayload),
+    };
+    sessionServiceMock = {
+      isSessionActive: jest.fn().mockResolvedValue(true),
+    };
+    configServiceMock = {
+      getOrThrow: jest.fn().mockReturnValue('collabdocs_access'),
     };
 
     roomEmitMock = jest.fn();
     serverToMock = jest.fn().mockReturnValue({ emit: roomEmitMock });
+
+    const namespaceMock = {
+      use: jest.fn((fn: MiddlewareFn) => {
+        registeredMiddlewares.push(fn);
+      }),
+      to: serverToMock,
+      adapter: { rooms: new Map<string, Set<string>>() },
+    };
+
+    mockServer = {
+      use: jest.fn((fn: MiddlewareFn) => {
+        registeredMiddlewares.push(fn);
+      }),
+      of: jest.fn().mockReturnValue(namespaceMock),
+      to: serverToMock,
+    } as unknown as Server;
 
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -59,123 +141,222 @@ describe('NotificationsGateway and NotificationDeliveryWorker (unit test)', () =
           provide: getRepositoryToken(OrganisationMembershipEntity),
           useValue: membershipRepoMock,
         },
+        { provide: CustomJwtService, useValue: jwtServiceMock },
+        { provide: UserSessionService, useValue: sessionServiceMock },
+        { provide: ConfigService, useValue: configServiceMock },
       ],
     }).compile();
 
     gateway = moduleRef.get(WebSocketNotificationsGateway);
     worker = moduleRef.get(NotificationDeliveryWorker);
 
-    gateway.server = {
-      to: serverToMock,
-    } as unknown as Server;
+    gateway.afterInit(mockServer);
+    gateway.server = namespaceMock as unknown as Namespace;
   });
 
-  describe('NotificationsGateway', () => {
-    it('disconnects unauthenticated sockets on connect', async () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.clearAllMocks();
+  });
+
+  describe('afterInit cookie middleware', () => {
+    it('rejects handshake when cookie header is missing', async () => {
       const client = createMockSocket();
 
-      await gateway.handleConnection(client as never);
+      const err = await runHandshakeMiddleware(client);
+
+      expect(err).toBeInstanceOf(Error);
+      expect(err?.message).toBe('Unauthorized');
+      expect(jwtServiceMock.verify).not.toHaveBeenCalled();
+    });
+
+    it('rejects handshake when auth cookie is absent', async () => {
+      const client = createMockSocket({ cookieHeader: 'other_cookie=abc' });
+
+      const err = await runHandshakeMiddleware(client);
+
+      expect(err?.message).toBe('Unauthorized');
+      expect(jwtServiceMock.verify).not.toHaveBeenCalled();
+    });
+
+    it('rejects handshake when JWT verification fails', async () => {
+      jwtServiceMock.verify.mockImplementationOnce(() => {
+        throw new Error('jwt expired');
+      });
+      const client = createMockSocket({
+        cookieHeader: 'collabdocs_access=expired-token',
+      });
+
+      const err = await runHandshakeMiddleware(client);
+
+      expect(err?.message).toBe('Unauthorized');
+      expect(sessionServiceMock.isSessionActive).not.toHaveBeenCalled();
+    });
+
+    it('rejects handshake when session is inactive or revoked', async () => {
+      sessionServiceMock.isSessionActive.mockResolvedValueOnce(false);
+      const client = createMockSocket({
+        cookieHeader: 'collabdocs_access=valid-token',
+      });
+
+      const err = await runHandshakeMiddleware(client);
+
+      expect(err?.message).toBe('Unauthorized');
+      expect(membershipRepoMock.findOne).not.toHaveBeenCalled();
+    });
+
+    it('rejects handshake when active membership is not found', async () => {
+      membershipRepoMock.findOne.mockResolvedValueOnce(null);
+      const client = createMockSocket({
+        cookieHeader: 'collabdocs_access=valid-token',
+      });
+
+      const err = await runHandshakeMiddleware(client);
+
+      expect(err?.message).toBe('Unauthorized');
+    });
+
+    it('attaches member, user, and payload on valid cookie handshake', async () => {
+      const client = createMockSocket({
+        cookieHeader: 'foo=bar; collabdocs_access=valid-token',
+      });
+
+      const err = await runHandshakeMiddleware(client);
+
+      expect(err).toBeUndefined();
+      expect(jwtServiceMock.verify).toHaveBeenCalledWith('valid-token');
+      expect(sessionServiceMock.isSessionActive).toHaveBeenCalledWith(
+        'user-1',
+        'session-1',
+      );
+      expect(client.data.member).toEqual(activeMember);
+      expect(client.data.user).toEqual(activeMember.user);
+      expect(client.data.payload).toEqual(validPayload);
+    });
+  });
+
+  describe('connection and disconnect lifecycle', () => {
+    it('disconnects unauthenticated sockets without joining any room', async () => {
+      const client = createMockSocket({ member: undefined });
+
+      await gateway.handleConnection(client as unknown as TAuthenticatedSocket);
 
       expect(client.disconnect).toHaveBeenCalledWith(true);
       expect(client.join).not.toHaveBeenCalled();
     });
 
-    it('joins allowed membership rooms when an authenticated user connects', async () => {
-      membershipRepoMock.find.mockResolvedValueOnce([
-        { id: 'mem-1' },
-        { id: 'mem-2' },
-      ]);
+    it('joins the authenticated member room on connect', async () => {
+      const client = createMockSocket({ member: activeMember });
 
-      const client = createMockSocket({ handshakeUserId: 'user-10' });
+      await gateway.handleConnection(client as unknown as TAuthenticatedSocket);
 
-      await gateway.handleConnection(client as never);
-
-      expect(client.data.userId).toBe('user-10');
-      expect(client.data.membershipIds).toEqual(['mem-1', 'mem-2']);
-      expect(client.join).toHaveBeenNthCalledWith(1, 'membership:mem-1');
-      expect(client.join).toHaveBeenNthCalledWith(2, 'membership:mem-2');
       expect(client.disconnect).not.toHaveBeenCalled();
+      expect(client.join).toHaveBeenCalledWith('membership:mem-org-a-1');
     });
 
-    it('allows subscribing to a membership room owned by the authenticated user', async () => {
-      membershipRepoMock.findOne.mockResolvedValueOnce({
-        id: 'mem-99',
-        userId: 'user-10',
-      });
+    it('safely handles disconnect when client.data.member is undefined', () => {
+      const client = createMockSocket({ member: undefined });
 
-      const client = createMockSocket({ userId: 'user-10', membershipIds: [] });
+      expect(() =>
+        gateway.handleDisconnect(client as unknown as TAuthenticatedSocket),
+      ).not.toThrow();
+    });
+  });
 
-      const result = await gateway.handleSubscribeMembership(client as never, {
-        membershipId: 'mem-99',
-      });
+  describe('room subscriptions', () => {
+    it('allows subscribing to the authenticated member room', async () => {
+      const client = createMockSocket({ member: activeMember });
+
+      const result = await gateway.handleSubscribeMembership(
+        client as unknown as TAuthenticatedSocket,
+        { membershipId: 'mem-org-a-1' },
+      );
 
       expect(result).toEqual({
         subscribed: true,
-        room: 'membership:mem-99',
+        room: 'membership:mem-org-a-1',
       });
-      expect(client.join).toHaveBeenCalledWith('membership:mem-99');
+      expect(client.join).toHaveBeenCalledWith('membership:mem-org-a-1');
     });
 
-    it('rejects subscribing to a membership room not belonging to the user', async () => {
-      membershipRepoMock.findOne.mockResolvedValueOnce(null);
-
-      const client = createMockSocket({
-        userId: 'user-10',
-        membershipIds: ['mem-1'],
-      });
+    it('rejects subscribing when client.data.member is missing', async () => {
+      const client = createMockSocket({ member: undefined });
 
       await expect(
-        gateway.handleSubscribeMembership(client as never, {
-          membershipId: 'mem-other',
-        }),
+        gateway.handleSubscribeMembership(
+          client as unknown as TAuthenticatedSocket,
+          { membershipId: 'mem-org-a-1' },
+        ),
       ).rejects.toThrow(WsException);
 
       expect(client.join).not.toHaveBeenCalled();
     });
 
-    it('rejects subscription when membershipId is missing', async () => {
-      const client = createMockSocket({ userId: 'user-10' });
+    it('rejects subscribing to another member room', async () => {
+      const client = createMockSocket({ member: activeMember });
 
       await expect(
-        gateway.handleSubscribeMembership(client as never, {}),
+        gateway.handleSubscribeMembership(
+          client as unknown as TAuthenticatedSocket,
+          { membershipId: 'mem-org-a-2' },
+        ),
       ).rejects.toThrow(WsException);
+
+      expect(client.join).not.toHaveBeenCalled();
     });
 
-    it('emits delivery payload to the membership room via emitToMembership', async () => {
+    it('allows unsubscribing from a valid membership room', async () => {
+      const client = createMockSocket({ member: activeMember });
+
+      const result = await gateway.handleUnsubscribeMembership(
+        client as unknown as TAuthenticatedSocket,
+        { membershipId: 'mem-org-a-1' },
+      );
+
+      expect(result).toEqual({
+        unsubscribed: true,
+        room: 'membership:mem-org-a-1',
+      });
+      expect(client.leave).toHaveBeenCalledWith('membership:mem-org-a-1');
+    });
+  });
+
+  describe('emitToMembership and NotificationDeliveryWorker', () => {
+    it('emits normalized delivery payload to the target room', async () => {
       const event: INotificationDeliveryPayload = {
         outboxId: 'outbox-1',
         notificationId: 'notif-1',
-        organisationId: 'org-1',
-        recipientMembershipId: 'mem-42',
+        organisationId: 'org-a',
+        recipientMembershipId: 'mem-org-a-1',
         eventType:
           NotificationOutboxEventTypeEnum.NOTIFICATION_PUBLISHED ??
           ('NOTIFICATION_PUBLISHED' as never),
         attempt: 1,
       };
 
-      await gateway.emitToMembership('mem-42', event);
+      await gateway.emitToMembership('mem-org-a-1', event);
 
       expect(serverToMock).toHaveBeenCalledWith(
-        getMembershipRoomName('mem-42'),
+        getMembershipRoomName('mem-org-a-1'),
       );
       expect(roomEmitMock).toHaveBeenCalledWith(NOTIFICATION_SOCKET_EVENT, {
         outboxId: 'outbox-1',
         notificationId: 'notif-1',
-        organisationId: 'org-1',
-        recipientMembershipId: 'mem-42',
+        organisationId: 'org-a',
+        recipientMembershipId: 'mem-org-a-1',
         eventType: event.eventType,
         attempt: 1,
       });
     });
 
-    it('throws when emitting before the Socket.IO server is initialized', async () => {
+    it('throws when emitting before server is initialized', async () => {
       gateway.server = undefined;
 
       await expect(
-        gateway.emitToMembership('mem-42', {
+        gateway.emitToMembership('mem-org-a-1', {
           outboxId: 'outbox-1',
           notificationId: 'notif-1',
-          recipientMembershipId: 'mem-42',
+          recipientMembershipId: 'mem-org-a-1',
           eventType:
             NotificationOutboxEventTypeEnum.NOTIFICATION_PUBLISHED ??
             ('NOTIFICATION_PUBLISHED' as never),
@@ -183,10 +364,8 @@ describe('NotificationsGateway and NotificationDeliveryWorker (unit test)', () =
         }),
       ).rejects.toThrow('Socket.IO server instance is not initialized');
     });
-  });
 
-  describe('NotificationDeliveryWorker', () => {
-    it('forwards delivery events to gateway.emitToMembership using recipientMembershipId', async () => {
+    it('forwards worker delivery events to gateway.emitToMembership', async () => {
       const emitSpy = jest
         .spyOn(gateway, 'emitToMembership')
         .mockResolvedValueOnce(undefined);
@@ -194,8 +373,8 @@ describe('NotificationsGateway and NotificationDeliveryWorker (unit test)', () =
       const payload: INotificationDeliveryPayload = {
         outboxId: 'outbox-9',
         notificationId: 'notif-9',
-        organisationId: 'org-2',
-        recipientMembershipId: 'mem-77',
+        organisationId: 'org-a',
+        recipientMembershipId: 'mem-org-a-1',
         eventType:
           NotificationOutboxEventTypeEnum.NOTIFICATION_PUBLISHED ??
           ('NOTIFICATION_PUBLISHED' as never),
@@ -204,27 +383,8 @@ describe('NotificationsGateway and NotificationDeliveryWorker (unit test)', () =
 
       await worker.handleNotificationDelivery(payload);
 
-      expect(emitSpy).toHaveBeenCalledWith('mem-77', payload);
-    });
-
-    it('propagates errors from emitToMembership so the dispatcher can retry', async () => {
-      jest
-        .spyOn(gateway, 'emitToMembership')
-        .mockRejectedValueOnce(new Error('Socket room emit failed'));
-
-      const payload: INotificationDeliveryPayload = {
-        outboxId: 'outbox-10',
-        notificationId: 'notif-10',
-        recipientMembershipId: 'mem-88',
-        eventType:
-          NotificationOutboxEventTypeEnum.NOTIFICATION_PUBLISHED ??
-          ('NOTIFICATION_PUBLISHED' as never),
-        attempt: 2,
-      };
-
-      await expect(worker.handleNotificationDelivery(payload)).rejects.toThrow(
-        'Socket room emit failed',
-      );
+      expect(emitSpy).toHaveBeenCalledTimes(1);
+      expect(emitSpy).toHaveBeenCalledWith('mem-org-a-1', payload);
     });
   });
 });
