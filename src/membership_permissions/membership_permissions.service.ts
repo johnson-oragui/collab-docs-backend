@@ -172,7 +172,7 @@ export class MembershipPermissionsService {
             throw new HttpException(
               {
                 message:
-                  'Custom membership permissions cannot be modified for an Organisation Admin',
+                  'Permissions cannot be modified for an Organisation Admin',
               },
               400,
             );
@@ -370,7 +370,7 @@ export class MembershipPermissionsService {
             throw new HttpException(
               {
                 message:
-                  'Custom membership permissions cannot be modified for an Organisation Admin',
+                  'Permissions cannot be modified for an Organisation Admin',
               },
               400,
             );
