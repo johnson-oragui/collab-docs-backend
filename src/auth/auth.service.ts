@@ -258,8 +258,8 @@ export class AuthService {
       };
     } catch (error) {
       if (!(error instanceof HttpException)) {
-      console.error('REGISTRATION ERROR:', error);
-      logger.error(error);
+        console.error('REGISTRATION ERROR:', error);
+        logger.error(error);
       }
       return handleServiceMethodError(error, 'Could not create Account');
     }
@@ -465,26 +465,7 @@ export class AuthService {
         jti: uuidv7(),
       });
 
-      response.setHeader('X-REFRESH-TOKEN', session.refreshToken); // TODO: remove later
-
-      response.cookie(this.authCookieName, accessToken, {
-        maxAge: convertToCookieMaxAge(this.cookieExpiresIn as StringValue),
-        httpOnly: true,
-        path: '/',
-        secure: this.nodeEnv !== 'development',
-        sameSite: 'lax',
-        priority: 'high',
-      });
-      response.cookie(this.authRefreshCookieName, session.refreshToken, {
-        maxAge: convertToCookieMaxAge(
-          this.cookieRefreshExpiresIn as StringValue,
-        ),
-        httpOnly: true,
-        path: '/',
-        secure: this.nodeEnv !== 'development',
-        sameSite: 'lax',
-        priority: 'high',
-      });
+      this.setCookie(response, session, accessToken);
 
       return {
         success: true,
@@ -507,17 +488,30 @@ export class AuthService {
         },
       };
     } catch (error) {
-      console.error('LOGIN ERROR:', error);
-      logger.error(error);
+      if (!(error instanceof HttpException)) {
+        console.error('LOGIN ERROR:', error);
+        logger.error(error);
+      }
       return handleServiceMethodError(error, 'Could not signin');
     }
   }
 
   async refresh(
-    refreshToken: string,
+    request: ExRequest,
     response: ExResponse,
   ): Promise<RefreshResponseDto> {
     try {
+      const refreshToken =
+        request.cookies[this.authRefreshCookieName] ??
+        request.get('X-REFRESH-TOKEN') ??
+        '';
+
+      if (!refreshToken)
+        throw new HttpException(
+          { message: 'Missing refresh token', success: false },
+          401,
+        );
+
       // rotate the presented refresh token.
       // also detects reuse of previously consumed tokens.
       const rotated =
@@ -606,26 +600,7 @@ export class AuthService {
         jti: uuidv7(),
       });
 
-      response.setHeader('X-REFRESH-TOKEN', rotated.refreshToken);
-
-      response.cookie(this.authCookieName, accessToken, {
-        maxAge: convertToCookieMaxAge(this.cookieExpiresIn as StringValue),
-        httpOnly: true,
-        path: '/',
-        secure: this.nodeEnv !== 'development',
-        sameSite: 'lax',
-        priority: 'high',
-      });
-      response.cookie(this.authRefreshCookieName, rotated.refreshToken, {
-        maxAge: convertToCookieMaxAge(
-          this.cookieRefreshExpiresIn as StringValue,
-        ),
-        httpOnly: true,
-        path: '/',
-        secure: this.nodeEnv !== 'development',
-        sameSite: 'lax',
-        priority: 'high',
-      });
+      this.setCookie(response, rotated, accessToken);
 
       return {
         success: true,
@@ -647,8 +622,10 @@ export class AuthService {
         },
       };
     } catch (error) {
-      console.error('REFRESH ERROR:', error);
-      logger.error(error);
+      if (!(error instanceof HttpException)) {
+        console.error('REFRESH ERROR:', error);
+        logger.error(error);
+      }
       return handleServiceMethodError(error, 'Could not refresh Token');
     }
   }
@@ -664,7 +641,7 @@ export class AuthService {
       const membership = request.membership;
 
       const authHeader = request.headers['authorization'];
-      const cookie = request.cookies?.[process.env.AUTH_COOKIE_NAME];
+      const cookie = request.cookies?.[this.authCookieName];
 
       const token = cookie ?? authHeader?.substring(7);
 
@@ -703,5 +680,32 @@ export class AuthService {
     } catch (error) {
       return handleServiceMethodError(error, 'Failed to logout');
     }
+  }
+
+  private setCookie(
+    response: ExResponse,
+    session: IRotateRefreshTokenResult,
+    accessToken: string,
+  ) {
+    response.setHeader('X-REFRESH-TOKEN', session.refreshToken); // TODO: remove later
+
+    response.cookie(this.authCookieName, accessToken, {
+      maxAge: convertToCookieMaxAge(this.cookieExpiresIn as StringValue),
+      httpOnly: true,
+      path: '/',
+      secure: this.nodeEnv !== 'development',
+      sameSite: 'lax',
+      priority: 'high',
+    });
+    response.cookie(this.authRefreshCookieName, session.refreshToken, {
+      maxAge: convertToCookieMaxAge(this.cookieRefreshExpiresIn as StringValue),
+      httpOnly: true,
+      path: '/',
+      secure: this.nodeEnv !== 'development',
+      sameSite: 'lax',
+      priority: 'high',
+    });
+
+    return response;
   }
 }
