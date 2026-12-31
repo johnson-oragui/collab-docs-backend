@@ -11,7 +11,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull, Not } from 'typeorm';
 import { VerifyEmailDto } from '@/email-verification/dto/verify-email.dto';
 import { createHash, randomBytes } from 'crypto';
 import { ConfigService } from '@nestjs/config';
@@ -42,6 +42,7 @@ import { RedisClientType } from 'redis';
 import { RedisService } from '@/redis/redis.service';
 import { LoginLockoutService } from '@/login-lockout/login-lockout.service';
 import { LoginRateLimitService } from '@/login-lockout/login-rate-limit.service';
+import { MembershipPermissionEntity } from '@/membership_permissions/membership_permissions.entity';
 
 @Injectable()
 export class MagicLinkService {
@@ -430,6 +431,25 @@ export class MagicLinkService {
             );
           }
 
+          const membershipPermissionRepo = this.dataSource.getRepository(
+            MembershipPermissionEntity,
+          );
+
+          const permissionCount = await membershipPermissionRepo.countBy({
+            membership: { id: selectedMembership?.id },
+            isDeleted: false,
+            permission: Not(IsNull()),
+          });
+          if (permissionCount < 1) {
+            throw new HttpException(
+              {
+                message:
+                  'Account lacks active Permission(s). Contact your Organization Admin!',
+              },
+              HttpStatus.FAILED_DEPENDENCY,
+            );
+          }
+
           // create a session only after the organisation context is established.
           const session = await this.userSessionService.createSession(
             {
@@ -637,6 +657,26 @@ export class MagicLinkService {
 
         if (memberships.length === 1) {
           selectedMembership = memberships[0];
+
+          const membershipPermissionRepo = this.dataSource.getRepository(
+            MembershipPermissionEntity,
+          );
+
+          const permissionCount = await membershipPermissionRepo.countBy({
+            membership: { id: selectedMembership?.id },
+            isDeleted: false,
+            permission: Not(IsNull()),
+          });
+          if (permissionCount < 1) {
+            throw new HttpException(
+              {
+                message:
+                  'Account lacks active Permission(s). Contact your Organization Admin!',
+              },
+              HttpStatus.FAILED_DEPENDENCY,
+            );
+          }
+
           // create a session only after the organisation context is established.
           const session = await this.userSessionService.createSession(
             {
