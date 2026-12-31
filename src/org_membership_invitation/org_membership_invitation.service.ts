@@ -531,19 +531,20 @@ export class OrganisationmembershipinvitationService {
         });
 
         if (invitationPermissions.length > 0) {
-          const newMembershipPermissions = invitationPermissions.map(
-            (invitationPermission) => {
+          const newMembershipPermissions = invitationPermissions
+            .filter((invitationPermission) => !!invitationPermission.permission)
+            .map((invitationPermission) => {
               return orgMembershipPermissionRepo.create({
                 membership: newMembership,
                 permission: invitationPermission.permission,
               });
-            },
-          );
+            });
 
-          await orgMembershipPermissionRepo.upsert(newMembershipPermissions, {
-            conflictPaths: ['membership', 'permission'],
-            skipUpdateIfNoValuesChanged: true,
-          });
+          if (newMembershipPermissions.length > 0)
+            await orgMembershipPermissionRepo.upsert(newMembershipPermissions, {
+              conflictPaths: ['membership', 'permission'],
+              skipUpdateIfNoValuesChanged: true,
+            });
         }
         await organisationAuditRepository.save(
           organisationAuditRepository.create({
