@@ -5,12 +5,23 @@ import { PermissionEnum } from '@/permissions/permission.registry';
 import {
   Controller,
   Get,
-  ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCookieAuth,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { RoleService } from './role.service';
+import { uuidv7 } from 'uuidv7';
+import { RoleEnum } from '@/database/database.enums';
+import { RoleQueryDto } from './dto/get-role.dto';
+import { type Request as ExRequest } from 'express';
 
 @ApiTags('ROLES -> PERMISSIONS')
 @ApiBearerAuth('bearer')
@@ -21,12 +32,71 @@ export class RoleController {
   constructor(private readonly roleService: RoleService) {}
 
   @Get()
+  @ApiOkResponse({
+    example: {
+      data: {
+        id: uuidv7(),
+        name: RoleEnum.ORG_MEMBER,
+        description: 'description',
+        permissions: {
+          document: {
+            create: true,
+            read: true,
+            update: false,
+            delete: false,
+          },
+          documentComment: {
+            create: true,
+            read: true,
+          },
+          organisation: {
+            read: true,
+          },
+        },
+      },
+      message: '',
+      success: true,
+    },
+  })
+  @HttpCode(HttpStatus.OK)
   @RequirePermissions(PermissionEnum.ROLE.READ)
-  async getRolesWithPermissions(
-    @Query('roleId', new ParseUUIDPipe({ version: '7', optional: true }))
-    roleId?: string,
+  async getRolesWithPermissions(@Req() req: ExRequest) {
+    return await this.roleService.getRolesWithPermissions(req);
+  }
+
+  @Get('single')
+  @ApiOkResponse({
+    example: {
+      data: {
+        id: uuidv7(),
+        name: RoleEnum.ORG_MEMBER,
+        description: 'description',
+        permissions: {
+          document: {
+            create: true,
+            read: true,
+            update: false,
+            delete: false,
+          },
+          documentComment: {
+            create: true,
+            read: true,
+          },
+          organisation: {
+            read: true,
+          },
+        },
+      },
+      message: '',
+      success: true,
+    },
+  })
+  @HttpCode(HttpStatus.OK)
+  @RequirePermissions(PermissionEnum.ROLE.READ)
+  async getRoleWithPermissions(
+    @Query() query: RoleQueryDto,
+    @Req() req: ExRequest,
   ) {
-    if (roleId) return await this.roleService.getRoleWithPermissions(roleId);
-    return await this.roleService.getRolesWithPermissions();
+    return await this.roleService.getRoleWithPermissions(query, req);
   }
 }
