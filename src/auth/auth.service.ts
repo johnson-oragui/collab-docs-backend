@@ -1,13 +1,14 @@
 import {
   ForbiddenException,
   HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, IsNull, MoreThan, Repository } from 'typeorm';
+import { EntityManager, IsNull, MoreThan, Not, Repository } from 'typeorm';
 import { type Response as ExResponse, Request as ExRequest } from 'express';
 
 import {
@@ -51,6 +52,7 @@ import { invalidateMemberPermissionCache } from '@/commons/util/invalidatePermis
 import { ConfigService } from '@nestjs/config';
 import { convertToCookieMaxAge } from '@/commons/util/convertToCookieMaxAge';
 import { StringValue } from '@/jwt-service/jwt.interface';
+import { IRotateRefreshTokenResult } from '@/user_sessions/user-session.interface';
 
 @Injectable()
 export class AuthService {
@@ -255,8 +257,10 @@ export class AuthService {
         data: registration,
       };
     } catch (error) {
+      if (!(error instanceof HttpException)) {
       console.error('REGISTRATION ERROR:', error);
       logger.error(error);
+      }
       return handleServiceMethodError(error, 'Could not create Account');
     }
   }
@@ -423,6 +427,25 @@ export class AuthService {
         );
       }
 
+      const membershipPermissionRepo = this.dataSource.getRepository(
+        MembershipPermissionEntity,
+      );
+
+      const permissionCount = await membershipPermissionRepo.countBy({
+        membership: { id: selectedMembership.id },
+        isDeleted: false,
+        permission: Not(IsNull()),
+      });
+
+      if (permissionCount < 1) {
+        throw new HttpException(
+          {
+            message:
+              'Account lacks active Permission(s). Contact your Organization Admin!',
+          },
+          HttpStatus.FAILED_DEPENDENCY,
+        );
+      }
       // create a session only after the organisation context is established.
       const session = await this.userSessionService.createSession({
         userId: user.id,

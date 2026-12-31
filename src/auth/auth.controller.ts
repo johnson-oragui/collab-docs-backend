@@ -198,10 +198,7 @@ export class AuthController {
     @Req() request: ExRequest,
     @Res({ passthrough: true }) response: ExResponse,
   ) {
-    return this.authService.refresh(
-      request.get('X-REFRESH-TOKEN') ?? '',
-      response,
-    );
+    return this.authService.refresh(request, response);
   }
 
   @Post('register')
