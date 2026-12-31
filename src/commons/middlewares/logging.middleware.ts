@@ -39,6 +39,10 @@ export class LoggerMiddleware implements NestMiddleware {
             userId: req.decodedUser?.sub || 'Guest',
             organisationRole: req.decodedUser?.organisationRole || null,
             organisationId: req.decodedUser?.organisationId || null,
+            membershipId:
+              req.decodedUser?.organisationmembershipId ??
+              req.membership?.id ??
+              null,
             requestId,
           };
           logger.info(

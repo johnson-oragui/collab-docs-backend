@@ -130,6 +130,8 @@ jobs:
           MAGIC_LINK_EXPIRY_MINUTES=5
           MAGIC_LINK_COOKIE_NAME=mg-cookie
 
+          LOG_GQL_REQUESTS=true
+
           EOF
 
       - name: Verify test environment

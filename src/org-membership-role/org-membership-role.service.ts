@@ -16,6 +16,7 @@ import { PermissionEntity } from '@/permissions/permissions.entity';
 import {
   EmailEventTypeEnum,
   OrganisationMembershipStatusEnum,
+  RoleEnum,
 } from '@/database/database.enums';
 import { MembershipPermissionEntity } from '@/membership_permissions/membership_permissions.entity';
 import { nestedPermissionsToPermissionNames } from '@/commons/util/groupPermissionsToNested';
@@ -51,6 +52,18 @@ export class OrganisationMembershipRoleService {
       const organisationId =
         request.organisation?.id ?? request.decodedUser?.organisationId;
       let organisationRole = request.decodedUser?.organisationRole;
+      const OrgMembershipId =
+        request.decodedUser?.organisationmembershipId ??
+        request?.membership?.id;
+
+      if (membershipId === OrgMembershipId) {
+        throw new HttpException(
+          {
+            message: 'Action cannot be completed. Cannot re-assign self.',
+          },
+          409,
+        );
+      }
 
       await this.dataSource.transaction(async (entityManager) => {
         const membershipRepo = entityManager.getRepository(
@@ -134,9 +147,9 @@ export class OrganisationMembershipRoleService {
         }
         let permissions: PermissionEntity[];
         const role = await roleRepo.findOne({
-          where: { name: dto.role },
+          where: { name: dto.role, isDeleted: false },
           relations: { permissions: true },
-          select: { permissions: { name: true } },
+          select: { permissions: true },
         });
         if (!role) {
           throw new HttpException(
@@ -144,16 +157,23 @@ export class OrganisationMembershipRoleService {
             404,
           );
         }
-        if (dto.permissionMode === PermissionAssignmentModeEnum.DEFAULT) {
-          permissions = role?.permissions;
+        if (
+          dto.permissionMode === PermissionAssignmentModeEnum.DEFAULT ||
+          (dto.role === RoleEnum.ORG_ADMIN && !dto.permissionMode)
+        ) {
+          permissions = role.permissions?.filter((p) => !p.isDeleted);
         } else {
           permissions = [];
           const flattenedPermissions = nestedPermissionsToPermissionNames(
             dto.permissions!,
           );
 
+          const filteredPermissions = role.permissions.filter(
+            (p) => !p.isDeleted,
+          );
+
           flattenedPermissions.forEach((flattenedPermission) => {
-            const foundMatchingPermission = role.permissions.find(
+            const foundMatchingPermission = filteredPermissions.find(
               (permission) => permission.name === flattenedPermission,
             );
             if (!foundMatchingPermission) {
@@ -178,19 +198,22 @@ export class OrganisationMembershipRoleService {
           );
         }
 
+        membershipExists.role = role;
+        await membershipRepo.save(membershipExists);
+
         const membershipPermissions = (permissions ?? []).map((permission) => {
           return membershipPermissionRepo.create({
             permission,
             membership: membershipExists,
           });
         });
+
         await membershipPermissionRepo.upsert(membershipPermissions, {
           conflictPaths: ['membership', 'permission'],
           skipUpdateIfNoValuesChanged: true,
         });
 
-        membershipExists.role = role;
-        await membershipRepo.save(membershipExists);
+        await membershipPermissionRepo.save(membershipPermissions);
 
         await auditRepo.save(
           auditRepo.create({

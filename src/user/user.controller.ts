@@ -11,6 +11,9 @@ import { CustomJwtAuthGuard } from '@/commons/guards/jwt.auth.guard';
 import { UserService } from './user.service';
 import { CurrentUser } from './user.types';
 import { ApiResponseDto } from '@/commons/dtos/api-response.dto';
+import { RequirePermissions } from '@/commons/decorators/require-permissions.decorator';
+import { PermissionEnum } from '@/permissions/permission.registry';
+import { PermissionGuard } from '@/commons/guards/permission.guard';
 
 @ApiTags('USERS')
 @ApiBearerAuth('bearer')
@@ -21,6 +24,8 @@ export default class UserController {
   constructor(private readonly userService: UserService) {}
 
   @Get('me')
+  @RequirePermissions(PermissionEnum.NOTIFICATION.READ)
+  @UseGuards(CustomJwtAuthGuard, PermissionGuard)
   @ApiOkResponse({
     example: {
       data: {

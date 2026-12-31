@@ -41,5 +41,7 @@ declare namespace NodeJS {
     MAGIC_LINK_EXPIRY_MINUTES: number;
 
     MAGIC_LINK_COOKIE_NAME: string;
+
+    LOG_GQL_REQUESTS: string;
   }
 }

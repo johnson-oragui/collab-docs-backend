@@ -336,7 +336,12 @@ describe('Logout Full (e2e)', () => {
     if (auth.refreshToken) {
       const res = await http
         .post('/api/v1/auth/refresh')
-        .send({ refreshToken: auth.refreshToken })
+        .set({ 'X-REFRESH-TOKEN': auth.refreshToken })
+        .set({
+          'set-cookie': [
+            `${process.env.AUTH_REFRESH_COOKIE_NAME}:${auth.refreshToken}`,
+          ],
+        })
         .expect((r) => {
           expect([401, 403]).toContain(r.status);
         });

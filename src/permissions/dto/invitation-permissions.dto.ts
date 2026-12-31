@@ -1,3 +1,4 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsOptional, ValidateNested } from 'class-validator';
 
@@ -17,6 +18,14 @@ export class DocumentPermissionsDto {
   @IsOptional()
   @IsBoolean()
   delete?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  archive?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  restore?: boolean;
 }
 
 export class DocumentCommentPermissionsDto {
@@ -241,6 +250,93 @@ export class AuditPermissionsDto {
   read?: boolean;
 }
 
+export class OrganisationOwnershipHistoryDto {
+  @IsOptional()
+  @IsBoolean()
+  @ApiProperty({ example: true, required: false })
+  read?: boolean;
+}
+
+export class OrganisationOwnershipTransferDto {
+  @IsOptional()
+  @IsBoolean()
+  @ApiProperty({ example: true, required: false })
+  create?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  @ApiProperty({ example: true, required: false })
+  read?: boolean;
+}
+
+export class OrganisationMembershipPermissionDto {
+  @IsOptional()
+  @IsBoolean()
+  @ApiProperty({ example: true, required: false })
+  create?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  @ApiProperty({ example: true, required: false })
+  read?: boolean;
+
+  @ApiProperty({ example: true, required: false })
+  @IsOptional()
+  @IsBoolean()
+  update?: boolean;
+
+  @ApiProperty({ example: true, required: false })
+  @IsOptional()
+  @IsBoolean()
+  delete?: boolean;
+}
+
+export class OrganisationMembershipRoleDto {
+  @IsOptional()
+  @IsBoolean()
+  create?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  @ApiProperty({ example: true, required: false })
+  read?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  update?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  delete?: boolean;
+}
+
+export class NotificationDto {
+  @ApiProperty({ required: false, example: true })
+  @IsOptional()
+  @IsBoolean()
+  create?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  @ApiProperty({ readOnly: true, example: true, default: true })
+  read: boolean = true;
+
+  @ApiProperty({ required: false, example: true })
+  @IsOptional()
+  @IsBoolean()
+  update?: boolean;
+
+  @ApiProperty({ required: false, example: true })
+  @IsOptional()
+  @IsBoolean()
+  delete?: boolean;
+
+  @ApiProperty({ required: false, example: true })
+  @IsOptional()
+  @IsBoolean()
+  publish?: boolean;
+}
+
 export class InvitePermissionsDto {
   @IsOptional()
   @ValidateNested()
@@ -311,4 +407,29 @@ export class InvitePermissionsDto {
   @ValidateNested()
   @Type(() => AuditPermissionsDto)
   audit?: AuditPermissionsDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OrganisationOwnershipHistoryDto)
+  organisationOwnershipHistory?: OrganisationOwnershipHistoryDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OrganisationOwnershipTransferDto)
+  organisationOwnershipTransfer?: OrganisationOwnershipTransferDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OrganisationMembershipPermissionDto)
+  organisationMembershipPermission?: OrganisationMembershipPermissionDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => OrganisationMembershipRoleDto)
+  organisationMembershipRole?: OrganisationMembershipRoleDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => NotificationDto)
+  notification?: NotificationDto;
 }

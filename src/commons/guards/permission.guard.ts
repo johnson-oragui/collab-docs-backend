@@ -2,6 +2,8 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -44,112 +46,141 @@ export class PermissionGuard implements CanActivate {
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const requirement =
-      this.reflector.getAllAndOverride<IPermissionRequirement>(
-        REQUIRED_PERMISSIONS_KEY,
-        [context.getHandler(), context.getClass()],
+    try {
+      const requirement =
+        this.reflector.getAllAndOverride<IPermissionRequirement>(
+          REQUIRED_PERMISSIONS_KEY,
+          [context.getHandler(), context.getClass()],
+        );
+
+      // allow entry if no permission requirement was declared for this route.
+      if (!requirement || requirement.permissions.length === 0) {
+        return true;
+      }
+
+      const request = this.getRequest(context);
+      const requestPathname = request.path;
+
+      const userId = request.user?.id ?? request.decodedUser?.sub;
+
+      if (!userId) {
+        throw new UnauthorizedException('Authenticated user not found');
+      }
+
+      const organisationId = this.getOrganisationId(request);
+
+      if (!organisationId) {
+        throw new ForbiddenException(
+          'An organisation context is required to access this resource',
+        );
+      }
+
+      const key = buildPermissionCacheKey(
+        organisationId,
+        request.decodedUser?.organisationmembershipId ?? userId,
       );
 
-    // allow entry if no permission requirement was declared for this route.
-    if (!requirement || requirement.permissions.length === 0) {
-      return true;
-    }
+      const cachedMembership = await this.redisClient.get(key);
 
-    const request = this.getRequest(context);
+      const parsedMembership = cachedMembership
+        ? JSON.parse(cachedMembership)
+        : null;
 
-    const userId = request.user?.id ?? request.decodedUser?.sub;
+      const membership: OrganisationMembershipEntity | null = parsedMembership
+        ? parsedMembership
+        : request.membership
+          ? request.membership
+          : await this.membershipRepository.findOne({
+              where: {
+                user: { id: userId, isDeleted: false },
+                organisation: { id: organisationId, isDeleted: false },
+                isDeleted: false,
+              },
+              relations: {
+                permissions: { permission: true },
+                role: true,
+              },
+              select: {
+                role: { id: true, name: true },
+                permissions: { id: true, permission: { id: true, name: true } },
+                status: true,
+                id: true,
+                suspendedTill: true,
+              },
+            });
 
-    if (!userId) {
-      throw new UnauthorizedException('Authenticated user not found');
-    }
+      if (!membership) {
+        throw new ForbiddenException(
+          'You do not have a membership in this organisation',
+        );
+      }
+      if (!cachedMembership) {
+        const ttlSeconds = durationToRedisExSeconds(this.jwtExpiresIn);
+        await this.redisClient.set(key, JSON.stringify(membership), {
+          expiration: { type: 'EX', value: ttlSeconds },
+        });
+      }
+      // console.log(JSON.stringify(membership));
+      if (membership.status !== OrganisationMembershipStatusEnum.ACTIVE) {
+        throw new ForbiddenException(
+          'You do not have an active membership in this organisation',
+        );
+      }
 
-    const organisationId = this.getOrganisationId(request);
+      if (!membership.role) {
+        throw new ForbiddenException(
+          'No role is assigned to your organisation membership',
+        );
+      }
+      request.membership = membership;
+      // console.log('requestPathname: ', requestPathname);
 
-    if (!organisationId) {
-      throw new ForbiddenException(
-        'An organisation context is required to access this resource',
-      );
-    }
+      if (requestPathname === '/api/v1/auth/logout') {
+        return true;
+      }
 
-    const key = buildPermissionCacheKey(
-      organisationId,
-      request.decodedUser?.organisationmembershipId ?? userId,
-    );
+      const assignedPermissions = new Set<TPermissionEnum>();
 
-    const cachedMembership = await this.redisClient.get(key);
-
-    const parsedMembership = cachedMembership
-      ? JSON.parse(cachedMembership)
-      : null;
-
-    const membership: OrganisationMembershipEntity | null = parsedMembership
-      ? parsedMembership
-      : request.membership
-        ? request.membership
-        : await this.membershipRepository.findOne({
-            where: {
-              user: { id: userId, isDeleted: false },
-              organisation: { id: organisationId, isDeleted: false },
-              isDeleted: false,
+      membership.permissions.forEach((p) => {
+        // console.log('p.permission.name: ', p?.permission?.name);
+        if (!p?.permission) {
+          console.log(
+            'membership?.permissions: ',
+            membership?.permissions,
+            ', membershipId: ',
+            membership.id,
+          );
+          throw new HttpException(
+            {
+              message:
+                'Account lacks active Permission(s). Contact your Organization Admin!',
             },
-            relations: {
-              permissions: { permission: true },
-              role: true,
-            },
-            select: {
-              role: { id: true, name: true },
-              permissions: { id: true, permission: { id: true, name: true } },
-              status: true,
-              id: true,
-              suspendedTill: true,
-            },
-          });
-
-    if (!membership) {
-      throw new ForbiddenException(
-        'You do not have a membership in this organisation',
-      );
-    }
-    if (!cachedMembership) {
-      const ttlSeconds = durationToRedisExSeconds(this.jwtExpiresIn);
-      await this.redisClient.set(key, JSON.stringify(membership), {
-        expiration: { type: 'EX', value: ttlSeconds },
+            HttpStatus.FAILED_DEPENDENCY,
+          );
+        }
+        assignedPermissions.add(p.permission.name as TPermissionEnum);
       });
+
+      const hasPermission = (permission: TPermissionEnum) =>
+        assignedPermissions.has(permission);
+
+      const isAuthorized =
+        requirement.mode === 'ANY'
+          ? requirement.permissions.some(hasPermission)
+          : requirement.permissions.every(hasPermission);
+
+      if (!isAuthorized) {
+        throw new ForbiddenException(
+          'You do not have permission to perform this action',
+        );
+      }
+
+      return true;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      console.error('PermissionGuard canActivate error: ', error);
+      return false;
     }
-    // console.log(JSON.stringify(membership));
-    if (membership.status !== OrganisationMembershipStatusEnum.ACTIVE) {
-      throw new ForbiddenException(
-        'You do not have an active membership in this organisation',
-      );
-    }
-
-    if (!membership.role) {
-      throw new ForbiddenException(
-        'No role is assigned to your organisation membership',
-      );
-    }
-    request.membership = membership;
-
-    const assignedPermissions = new Set<TPermissionEnum>();
-    membership.permissions.forEach((p) => {
-      assignedPermissions.add(p.permission.name as TPermissionEnum);
-    });
-
-    const hasPermission = (permission: TPermissionEnum) =>
-      assignedPermissions.has(permission);
-
-    const isAuthorized =
-      requirement.mode === 'ANY'
-        ? requirement.permissions.some(hasPermission)
-        : requirement.permissions.every(hasPermission);
-
-    if (!isAuthorized) {
-      throw new ForbiddenException(
-        'You do not have permission to perform this action',
-      );
-    }
-
-    return true;
   }
 
   private getRequest(context: ExecutionContext): ExRequest {

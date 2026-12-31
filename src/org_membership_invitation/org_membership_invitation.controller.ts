@@ -15,6 +15,7 @@ import {
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiOkResponse,
+  ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
 import { OrganisationmembershipinvitationService } from './org_membership_invitation.service';
@@ -102,6 +103,10 @@ export class OrganisationInvitationController {
       success: true,
     },
   })
+  @ApiOperation({
+    description: 'Accepts member invitations from an Organisation',
+    summary: 'Accepts member invitations from an Organisation',
+  })
   @HttpCode(200)
   async acceptInvitations(
     @Req() request: ExRequest,
@@ -123,6 +128,10 @@ export class OrganisationInvitationController {
       message: 'Invitation Sent',
       success: true,
     },
+  })
+  @ApiOperation({
+    description: 'Invites a new member to an Organisation',
+    summary: 'Invites a new member to an Organisation',
   })
   @HttpCode(201)
   async inviteMember(
@@ -146,6 +155,10 @@ export class OrganisationInvitationController {
       success: true,
     },
   })
+  @ApiOperation({
+    description: 'Revokes an existing member Invitation',
+    summary: 'Revokes an existing member Invitation',
+  })
   @HttpCode(201)
   async revokeInvitation(
     @Req() request: ExRequest,
@@ -168,6 +181,10 @@ export class OrganisationInvitationController {
       message: 'Invitation resent',
       success: true,
     },
+  })
+  @ApiOperation({
+    description: 'Resend an Invitation only if the invitation is still pending',
+    summary: 'Resend an Invitation only if the invitation is still pending',
   })
   @HttpCode(201)
   async resendInvitation(

@@ -22,6 +22,7 @@ import {
   OrganisationMembershipStatusEnum,
   RoleEnum,
 } from '@/database/database.enums';
+import { MembershipPermissionEntity } from '@/membership_permissions/membership_permissions.entity';
 
 describe('Magic Link Verify E2E', () => {
   let app: INestApplication;
@@ -115,7 +116,11 @@ describe('Magic Link Verify E2E', () => {
     return { rawToken, tokenRow: row };
   };
 
-  const addMembershipToOrg = async (userId: string, orgId: string) => {
+  const addMembershipToOrg = async (
+    userId: string,
+    orgId: string,
+    addMemberPermission: boolean = false,
+  ) => {
     const roleRepo = dataSource.getRepository(RoleEntity);
     const membershipRepo = dataSource.getRepository(
       OrganisationMembershipEntity,
@@ -123,12 +128,13 @@ describe('Magic Link Verify E2E', () => {
 
     const role = await roleRepo.findOne({
       where: { name: RoleEnum.ORG_MEMBER },
+      relations: { permissions: true },
     });
     if (!role) {
       throw new Error(`Role ${RoleEnum.ORG_MEMBER} not seeded in test DB`);
     }
 
-    return await membershipRepo.save(
+    const membership = await membershipRepo.save(
       membershipRepo.create({
         user: { id: userId } as UserEntity,
         organisation: { id: orgId } as OrganisationEntity,
@@ -137,6 +143,20 @@ describe('Magic Link Verify E2E', () => {
         isDeleted: false,
       }),
     );
+
+    if (addMemberPermission) {
+      const membershipPermissionRepo = dataSource.getRepository(
+        MembershipPermissionEntity,
+      );
+      await membershipPermissionRepo.save(
+        membershipPermissionRepo.create({
+          membership,
+          permission: role.permissions[0],
+        }),
+      );
+    }
+
+    return membership;
   };
 
   beforeAll(async () => {
@@ -328,7 +348,7 @@ describe('Magic Link Verify E2E', () => {
       createdOrgIds.push(orgTwoId);
       createdUserIds.push(orgTwoRes.body.data.user.id);
 
-      await addMembershipToOrg(userId, orgTwoId);
+      await addMembershipToOrg(userId, orgTwoId, true);
 
       const { rawToken, tokenRow } = await seedMagicLinkToken(userId);
 
@@ -387,6 +407,64 @@ describe('Magic Link Verify E2E', () => {
         )
         .send({ token: rawToken, organisationId: orgTwoId });
       expect([400, 401]).toContain(replayRes.statusCode);
+    });
+  });
+  describe('Unassigned Permissions', () => {
+    it('should throw 424 on unassigned permissions for member', async () => {
+      const { userId, orgId: orgOneId } =
+        await registerAndVerifyUser('ml-multi-org');
+      const otherOrgPayload = createRegistrationPayload('ml-second-org');
+      const orgTwoRes = await http
+        .post('auth/register')
+        .send(otherOrgPayload)
+        .expect(201);
+      const orgTwoId: string = orgTwoRes.body.data.organisation.id;
+      createdOrgIds.push(orgTwoId);
+      createdUserIds.push(orgTwoRes.body.data.user.id);
+
+      await addMembershipToOrg(userId, orgTwoId, false);
+
+      const { rawToken, tokenRow } = await seedMagicLinkToken(userId);
+
+      const step1 = await http
+        .post(verifyUrl)
+        .send({ token: rawToken })
+        .expect((r) => expect([200, 201]).toContain(r.statusCode));
+
+      expect(step1.body.data.requiresOrganisationSelection).toBe(true);
+      expect(step1.body.data.organisations).toHaveLength(2);
+
+      const selectionCookie = extractCookie(
+        step1.headers['set-cookie'],
+        magicLinkService.magicLinkCookieName,
+      );
+      expect(selectionCookie).toBeTruthy();
+      console.log('selectionCookie: ', selectionCookie);
+
+      // Unaffiliated org must be rejected with 403
+      const unrelatedOrgId = randomUUID();
+      const forbiddenRes = await http
+        .post(verifyUrl)
+        .set(
+          'Cookie',
+          `${magicLinkService.magicLinkCookieName}=${selectionCookie}`,
+        )
+        .send({ token: rawToken, organisationId: unrelatedOrgId });
+      expect([400, 403]).toContain(forbiddenRes.statusCode);
+
+      // Valid second org completes login and rejected for having no permissions
+      const res = await http
+        .post(verifyUrl)
+        .set(
+          'Cookie',
+          `${magicLinkService.magicLinkCookieName}=${selectionCookie}`,
+        )
+        .send({ token: rawToken, organisationId: orgTwoId })
+        .expect((r) => expect([424]).toContain(r.statusCode));
+
+      expect(res.body.message).toBe(
+        'Account lacks active Permission(s). Contact your Organization Admin!',
+      );
     });
   });
 });

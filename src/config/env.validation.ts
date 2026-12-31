@@ -88,6 +88,9 @@ class EnvironmentVariables {
 
   @IsString()
   declare MAGIC_LINK_COOKIE_NAME: string;
+
+  @IsString()
+  declare LOG_GQL_REQUESTS: string;
 }
 
 export function validateEnvConfig(

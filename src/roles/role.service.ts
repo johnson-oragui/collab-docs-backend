@@ -5,7 +5,9 @@ import { Repository } from 'typeorm';
 import { handleServiceMethodError } from '@/commons/util/errorHandler';
 import { ApiResponseDto } from '@/commons/dtos/api-response.dto';
 import { groupPermissionsToNested } from '@/commons/util/groupPermissionsToNested';
-import { TRoleEnum } from '@/database/database.enums';
+import { RoleEnum, TRoleEnum } from '@/database/database.enums';
+import { RoleQueryDto } from './dto/get-role.dto';
+import { type Request as ExRequest } from 'express';
 
 @Injectable()
 export class RoleService {
@@ -14,7 +16,10 @@ export class RoleService {
     private readonly roleRepository: Repository<RoleEntity>,
   ) {}
 
-  async getRoleWithPermissions(roleId: string): Promise<
+  async getRoleWithPermissions(
+    query: RoleQueryDto,
+    request: ExRequest,
+  ): Promise<
     ApiResponseDto<
       {
         id: string;
@@ -24,10 +29,22 @@ export class RoleService {
       }[]
     >
   > {
+    const role =
+      request.decodedUser?.organisationRole ?? request.membership?.role?.name;
     try {
+      if (!query.role && !query.roleId) {
+        throw new HttpException(
+          { message: 'must provide either role or roleId' },
+          400,
+        );
+      }
       const roleWithPermissions = await this.roleRepository.findOne({
         where: {
-          id: roleId,
+          ...(query.roleId
+            ? { id: query.roleId }
+            : query.role
+              ? { name: query.role as TRoleEnum }
+              : {}),
           isDeleted: false,
           permissions: { isDeleted: false },
         },
@@ -42,7 +59,11 @@ export class RoleService {
           id: restOfRole.id,
           name: restOfRole.name,
           description: restOfRole.description,
-          permissions: groupPermissionsToNested(permissions),
+          permissions: groupPermissionsToNested(
+            role === RoleEnum.APP_SUPER_ADMIN
+              ? permissions
+              : permissions.filter((p) => !p.name.startsWith('platform')),
+          ),
         },
       ];
       return new ApiResponseDto<
@@ -65,7 +86,7 @@ export class RoleService {
     }
   }
 
-  async getRolesWithPermissions(): Promise<
+  async getRolesWithPermissions(request: ExRequest): Promise<
     ApiResponseDto<
       {
         id: string;
@@ -75,6 +96,8 @@ export class RoleService {
       }[]
     >
   > {
+    const organisationRole =
+      request.decodedUser?.organisationRole ?? request.membership?.role?.name;
     try {
       const roles = await this.roleRepository.find({
         where: { isDeleted: false },
@@ -87,7 +110,11 @@ export class RoleService {
           id: restOfRole.id,
           name: restOfRole.name,
           description: restOfRole.description,
-          permissions: groupPermissionsToNested(permissions),
+          permissions: groupPermissionsToNested(
+            organisationRole === RoleEnum.APP_SUPER_ADMIN
+              ? permissions
+              : permissions.filter((p) => !p.name.startsWith('platform')),
+          ),
         };
       });
       return new ApiResponseDto<

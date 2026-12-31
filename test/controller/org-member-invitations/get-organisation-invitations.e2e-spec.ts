@@ -8,6 +8,7 @@ import {
   TRoleEnum,
 } from '@/database/database.enums';
 import { EmailVerificationService } from '@/email-verification/email-verification.service';
+import { MembershipPermissionEntity } from '@/membership_permissions/membership_permissions.entity';
 import { OrganisationMembershipInvitationEntity } from '@/org_membership_invitation/org_membership_invitation.entity';
 import { OrganisationMembershipEntity } from '@/organisation-memberships/organisation-memberships.entity';
 import { OrganisationEntity } from '@/organisations/organisations.entity';
@@ -147,9 +148,10 @@ describe('Get Invitations e2e ', () => {
     // Create a non-admin member inside registeredOrganisationId for 403 role escalation checks
     const memberEmail = `org-member-${randomUUID().slice(0, 8)}@example.com`;
     const memberPassword = 'StrongPassword123#';
-    const memberRole = await dataSource
-      .getRepository(RoleEntity)
-      .findOne({ where: { name: RoleEnum.ORG_MEMBER } });
+    const memberRole = await dataSource.getRepository(RoleEntity).findOne({
+      where: { name: RoleEnum.ORG_MEMBER },
+      relations: { permissions: true },
+    });
 
     const memberUser = await dataSource.getRepository(UserEntity).save(
       dataSource.getRepository(UserEntity).create({
@@ -165,14 +167,29 @@ describe('Get Invitations e2e ', () => {
     firstOrgMemberUserId = memberUser.id;
     createdUserIds.push(firstOrgMemberUserId);
 
-    await dataSource.getRepository(OrganisationMembershipEntity).save(
-      dataSource.getRepository(OrganisationMembershipEntity).create({
-        user: { id: firstOrgMemberUserId } as UserEntity,
-        organisation: { id: registeredOrganisationId } as OrganisationEntity,
-        role: memberRole!,
-        status: OrganisationMembershipStatusEnum.ACTIVE,
-      }),
+    const membership = await dataSource
+      .getRepository(OrganisationMembershipEntity)
+      .save(
+        dataSource.getRepository(OrganisationMembershipEntity).create({
+          user: { id: firstOrgMemberUserId } as UserEntity,
+          organisation: { id: registeredOrganisationId } as OrganisationEntity,
+          role: memberRole!,
+          status: OrganisationMembershipStatusEnum.ACTIVE,
+        }),
+      );
+
+    const membershipPermissionRepo = dataSource.getRepository(
+      MembershipPermissionEntity,
     );
+
+    const membershipPermissions: MembershipPermissionEntity[] = [];
+    memberRole?.permissions?.forEach((p) => {
+      membershipPermissions.push(
+        membershipPermissionRepo.create({ membership, permission: p }),
+      );
+    });
+
+    await membershipPermissionRepo.save(membershipPermissions);
 
     const memberLogin = await http
       .post('/api/v1/auth/login')

@@ -148,7 +148,10 @@ describe('Mark OrganisationMembershipNotifications as Read/Unread (e2e)', () => 
     );
     const roleRepo = dataSource.getRepository(RoleEntity);
 
-    const role = await roleRepo.findOne({ where: { name: roleName } });
+    const role = await roleRepo.findOne({
+      where: { name: roleName },
+      relations: { permissions: true },
+    });
     if (!role) {
       throw new Error(`Role ${roleName} not seeded in test DB`);
     }
@@ -175,6 +178,18 @@ describe('Mark OrganisationMembershipNotifications as Read/Unread (e2e)', () => 
         status: OrganisationMembershipStatusEnum.ACTIVE,
       }),
     );
+    const membershipPermissionRepo = dataSource.getRepository(
+      MembershipPermissionEntity,
+    );
+
+    const membershipPermissions: MembershipPermissionEntity[] = [];
+    role?.permissions?.forEach((p) => {
+      membershipPermissions.push(
+        membershipPermissionRepo.create({ membership, permission: p }),
+      );
+    });
+
+    await membershipPermissionRepo.save(membershipPermissions);
 
     const loginRes = await http
       .post('/api/v1/auth/login')
