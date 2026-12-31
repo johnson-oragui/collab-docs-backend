@@ -37,10 +37,10 @@ export class RejectPermissionsForOrgAdminConstraint implements ValidatorConstrai
 
 @ValidatorConstraint({ name: 'RejectPermissionModeForOrgAdmin', async: false })
 export class RejectPermissionModeForOrgAdminConstraint implements ValidatorConstraintInterface {
-  validate(value: any, args: ValidationArguments) {
+  validate(_: any, args: ValidationArguments) {
     const dto = args.object as any;
 
-    if (dto.role === OrganisationRoleEnum.ORG_ADMIN && value !== undefined) {
+    if (dto.role === OrganisationRoleEnum.ORG_ADMIN && dto.permissionMode) {
       return false;
     }
 
@@ -51,7 +51,7 @@ export class RejectPermissionModeForOrgAdminConstraint implements ValidatorConst
     return true;
   }
 
-  defaultMessage(args: ValidationArguments) {
+  defaultMessage(_: ValidationArguments) {
     return 'Permission mode can only be configured for role that is not ORG_ADMIN.';
   }
 }
@@ -65,7 +65,7 @@ export class ReassignOrganisationMemberShipRoleDto {
   @Validate(RejectPermissionModeForOrgAdminConstraint)
   @IsOptional()
   @IsEnum(['DEFAULT', 'CUSTOM'])
-  permissionMode?: 'DEFAULT' | 'CUSTOM' = 'DEFAULT';
+  permissionMode?: 'DEFAULT' | 'CUSTOM';
 
   @ApiProperty({
     example: {
