@@ -40,11 +40,17 @@ export class OrganisationMembershipEntity extends CustomBaseEntity {
   declare requestId: string | null;
 
   // Foreign keys and relations
+  @Column({ name: 'user_id', type: 'uuid', nullable: false })
+  declare userId: string;
+
   @ManyToOne(() => UserEntity, (user) => user.organisationMemberships, {
     onDelete: 'RESTRICT',
   })
   @JoinColumn({ name: 'user_id' })
   declare user: UserEntity;
+
+  @Column({ name: 'organisation_id', type: 'uuid', nullable: false })
+  declare organisationId: string;
 
   @ManyToOne(() => OrganisationEntity, (org) => org.memberships, {
     onDelete: 'RESTRICT',
