@@ -178,7 +178,10 @@ describe('Organisation-Invitations (e2e)', () => {
     const firstOrgMemberPassword = 'StrongPassword123#';
     const firstOrgMemberRole = await dataSource
       .getRepository(RoleEntity)
-      .findOne({ where: { name: RoleEnum.ORG_MEMBER } });
+      .findOne({
+        where: { name: RoleEnum.ORG_MEMBER },
+        relations: { permissions: true },
+      });
 
     const firstOrgMemberUser = await dataSource.getRepository(UserEntity).save(
       dataSource.getRepository(UserEntity).create({
@@ -194,14 +197,29 @@ describe('Organisation-Invitations (e2e)', () => {
     firstOrgMemberUserId = firstOrgMemberUser.id;
     createdUserIds.push(firstOrgMemberUserId);
 
-    await dataSource.getRepository(OrganisationMembershipEntity).save(
-      dataSource.getRepository(OrganisationMembershipEntity).create({
-        user: { id: firstOrgMemberUserId } as UserEntity,
-        organisation: { id: registeredOrganisationId } as OrganisationEntity,
-        role: firstOrgMemberRole!,
-        status: OrganisationMembershipStatusEnum.ACTIVE,
-      }),
+    const membership = await dataSource
+      .getRepository(OrganisationMembershipEntity)
+      .save(
+        dataSource.getRepository(OrganisationMembershipEntity).create({
+          user: { id: firstOrgMemberUserId } as UserEntity,
+          organisation: { id: registeredOrganisationId } as OrganisationEntity,
+          role: firstOrgMemberRole!,
+          status: OrganisationMembershipStatusEnum.ACTIVE,
+        }),
+      );
+
+    const membershipPermissionRepo = dataSource.getRepository(
+      MembershipPermissionEntity,
     );
+
+    const membershipPermissions: MembershipPermissionEntity[] = [];
+    firstOrgMemberRole?.permissions?.forEach((p) => {
+      membershipPermissions.push(
+        membershipPermissionRepo.create({ membership, permission: p }),
+      );
+    });
+
+    await membershipPermissionRepo.save(membershipPermissions);
 
     const firstOrgMemberLogin = await http
       .post('/api/v1/auth/login')
