@@ -425,10 +425,9 @@ export class OrganisationNotificationService {
         }
 
         const membershipOrgId =
-          targetMembership.organisation?.id ??
-          (targetMembership as any).organisationId;
+          targetMembership.organisation?.id ?? targetMembership.organisationId;
         const membershipUserId =
-          targetMembership.user?.id ?? (targetMembership as any).userId;
+          targetMembership.user?.id ?? targetMembership.userId;
 
         if (membershipOrgId !== organisationId) {
           throw new HttpException(
@@ -451,15 +450,15 @@ export class OrganisationNotificationService {
 
         if (
           targetMembership.status !== OrganisationMembershipStatusEnum.ACTIVE ||
-          (targetMembership as any).isDeleted === true
+          targetMembership.isDeleted === true
         ) {
           throw new HttpException({ message: 'Membership is not active' }, 403);
         }
       } else {
         targetMembership = await membershipRepo.findOne({
           where: {
-            user: { id: actorUserId },
-            organisation: { id: organisationId },
+            userId: actorUserId,
+            organisationId: organisationId,
             status: OrganisationMembershipStatusEnum.ACTIVE,
             isDeleted: false,
           },
@@ -535,6 +534,8 @@ export class OrganisationNotificationService {
         meta,
       };
     } catch (error) {
+      if (!(error instanceof HttpException))
+        console.error('getMembershipNotifications error: ', error);
       return handleServiceMethodError(
         error,
         'Failed to retrieve membership notifications',
@@ -641,6 +642,8 @@ export class OrganisationNotificationService {
         meta,
       };
     } catch (error) {
+      if (!(error instanceof HttpException))
+        console.error('getNotificationDrafts error: ', error);
       return handleServiceMethodError(
         error,
         'Failed to retrieve drafted notifications',
